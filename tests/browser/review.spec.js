@@ -201,8 +201,16 @@ for(const review of [false,true]){
    await expect(page.getByText(/Not quite/)).not.toBeVisible();
    await expect(check).toBeFocused();
    expect(await snapshot()).toEqual(afterMiss);
+   await page.getByRole('button',{name:'中文辅助 OFF',exact:true}).click();
+   await expect(page.getByText(/Not quite/)).not.toBeVisible();
+   await expect(page.locator('.build-prompt')).toContainText('请先选择词块，再检查答案。');
+   await page.getByRole('button',{name:'中文辅助 ON',exact:true}).click();
    await part(2).click();
+   await expect(page.locator('.build-prompt')).toBeEmpty();
+   await expect(page.getByText(/Not quite/)).not.toBeVisible();
    await part(0).click();
+   await expect(page.getByText(/Not quite/)).not.toBeVisible();
+   expect(await snapshot()).toEqual(afterMiss);
    await check.click();
    if(review)await expect(page.locator('.review-note')).toContainText('FSRS result: Again');
    else expect(JSON.parse((await snapshot())[0]).earned['0']).toBe(75);
