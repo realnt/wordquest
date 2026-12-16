@@ -138,7 +138,7 @@
    const clue=rt.hint?`<div class="hints"><div class="label">CLUE `+rt.hint+
      `</div>`+wordText(p.hints[rt.hint-1],p.hintsZh[rt.hint-1],'hint')+
      `</div>`:'';
-   const warning=rt.tries?`<div class="warn" role="status">`+
+   const warning=rt.tries?`<div class="warn attempt-warning" role="status">`+
      (rt.tries>=3?'Three tries used. Reveal the answer to continue.':'Not quite. Try again or use a clue.')+
      `</div>`:'';
    return `<section class="panel pad">`+info+
@@ -268,6 +268,7 @@
    if(action==='clear'){rt.selected=[];draw();return;}
    if(action==='check'&&p.mode==='build'&&rt.tries<3){
      if(!rt.selected.length){
+       node.querySelector('.attempt-warning')?.remove();
        const prompt=node.querySelector('.build-prompt');
        prompt.classList.add('warn');
        prompt.innerHTML='Select word parts before checking.'+(zh?'<div lang="zh-CN">请先选择词块，再检查答案。</div>':'');

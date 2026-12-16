@@ -181,3 +181,30 @@ test('Header shows compact Today badge and review page fits small viewport',asyn
    expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.inner+1);
  }
 });
+
+for(const review of [false,true]){
+ test((review?'Review':'Mission')+': an empty retry replaces stale feedback without another penalty',async({page})=>{
+   if(review)await setLegacy(page,1);
+   await page.goto(review?'/review.html?mode=today&auto=1':'/unit1.html');
+   const check=page.getByRole('button',{name:'Check the word'});
+   const part=i=>page.locator('[data-action="part"][data-n="'+i+'"]');
+   const snapshot=()=>page.evaluate(()=>[
+     localStorage.getItem('wordquest_g7u1_v1'),localStorage.getItem('wordquest_review_v1')
+   ]);
+   await part(0).click();
+   await check.click();
+   await expect(page.getByText(/Not quite/)).toBeVisible();
+   await page.locator('[data-action="clear"]').click();
+   const afterMiss=await snapshot();
+   await check.press('Enter');
+   await expect(page.locator('.build-prompt')).toHaveText('Select word parts before checking.');
+   await expect(page.getByText(/Not quite/)).not.toBeVisible();
+   await expect(check).toBeFocused();
+   expect(await snapshot()).toEqual(afterMiss);
+   await part(2).click();
+   await part(0).click();
+   await check.click();
+   if(review)await expect(page.locator('.review-note')).toContainText('FSRS result: Again');
+   else expect(JSON.parse((await snapshot())[0]).earned['0']).toBe(75);
+ });
+}
