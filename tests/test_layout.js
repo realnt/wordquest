@@ -38,6 +38,12 @@ for(const name of htmls){
   const cssBase=html.indexOf('href="'+'quest.css'+'"');
   assert.ok(cssAt>cssBase,'Shared CSS overrides page CSS on '+name);
 }
+const deploymentCopy=/Cloudflare Pages|Netlify deployment|upload the entire site package/i;
+for(const name of [...htmls,'review.html']){
+  assert.doesNotMatch(read(name),deploymentCopy,'Deployment notes belong in docs, not '+name);
+}
+assert.doesNotMatch(shell.footer(),deploymentCopy,'No deployment notes in the shared footer');
+assert.match(read('index.html'),/Progress is saved per browser/,'Keep the learner progress notice');
 const first=read('unit1.html');
 assert.doesNotMatch(first,/<style\b|<script>(?!\s*<\/script>)/,'Unit 1 is purely declarative HTML');
 assert.match(first,/src="unit1-data.js"/);
