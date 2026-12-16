@@ -41,6 +41,30 @@ test('main-game Unit 1 completion seeds exactly one FSRS card without rewriting 
  expect(final.review).toEqual(saved.review);
 });
 
+test('empty word build in review prompts in both languages without recording a mistake',async({page})=>{
+ await setLegacy(page,1,0,100);
+ await page.goto('/review.html?mode=today&auto=1');
+ await page.getByRole('button',{name:'中文辅助 OFF'}).click();
+ const check=page.getByRole('button',{name:'Check the word'});
+ const prompt=page.locator('.build-prompt');
+ const snapshot=()=>page.evaluate(()=>[
+   localStorage.getItem('wordquest_g7u1_v1'),
+   localStorage.getItem('wordquest_review_v1')
+ ]);
+ const original=await snapshot();
+ await check.click();
+ await expect(prompt).toBeVisible();
+ await expect(prompt).toContainText('Select word parts before checking.');
+ await expect(prompt.locator('[lang="zh-CN"]')).toHaveText('请先选择词块，再检查答案。');
+ expect(await snapshot()).toEqual(original);
+ await page.locator('[data-action="part"][data-n="2"]').click();
+ await expect(prompt).toBeEmpty();
+ await page.locator('[data-action="part"][data-n="0"]').click();
+ await check.click();
+ await expect(page.locator('.review-note')).toContainText('FSRS result: Good');
+ expect((await snapshot())[0]).toBe(original[0]);
+});
+
 test('Today: previously completed mission opens a question and resumes after refresh',async({page})=>{
  await setLegacy(page,2,0,100,0);
  await page.goto('/review.html?mode=today&auto=1');

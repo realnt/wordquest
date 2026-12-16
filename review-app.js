@@ -79,7 +79,7 @@
      `</div><div class="tokens">`+parts+`</div><div class="actions">`+
      `<button class="btn" data-action="check" `+(rt.tries>=3?'disabled':'')+
      `>Check the word</button><button class="btn ghost" data-action="clear">Clear</button>`+
-     `</div></div>`;
+     `</div><div class="build-prompt" role="status"></div></div>`;
  }
  function start(which){
    mode=which;error='';rt=attempt();currentId=null;
@@ -266,7 +266,13 @@
      rt.selected.splice(idx,1);draw();return;
    }
    if(action==='clear'){rt.selected=[];draw();return;}
-   if(action==='check'&&p.mode==='build'&&rt.selected.length&&rt.tries<3){
+   if(action==='check'&&p.mode==='build'&&rt.tries<3){
+     if(!rt.selected.length){
+       const prompt=node.querySelector('.build-prompt');
+       prompt.classList.add('warn');
+       prompt.innerHTML='Select word parts before checking.'+(zh?'<div lang="zh-CN">请先选择词块，再检查答案。</div>':'');
+       return;
+     }
      if(checkBuild(p))submit(false);else wrong();return;
    }
    if(action==='reveal'&&rt.tries>=3)submit(true);
