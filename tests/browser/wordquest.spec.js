@@ -15,13 +15,66 @@ for(let unit=1;unit<=6;unit++){
     await page.locator('.wq-nav [data-view="map"]').click();
     await expect(page.locator('.maptile').first()).toBeVisible();
     await page.locator('.wq-nav [data-view="vault"]').click();
-    await expect(page.locator('.vword').first()).toBeVisible();
-    await expect(page.locator('.speak-word').first()).toBeVisible();
+    await expect(page.locator('#vault-results')).toContainText('Play a mission');
+    await expect(page.locator('#vault-results .speak-word')).toHaveCount(0);
     await page.locator('.wq-nav [data-view="play"]').click();
     await expect(page.locator('.mission-title')).toBeVisible();
     expect(errors).toEqual([]);
   });
 }
+
+test('Vault search excludes both terms and translations of locked missions',async({page})=>{
+  await page.goto('/unit1.html');
+  await page.locator('.wq-nav [data-view="vault"]').click();
+  const search=page.locator('#search');
+  await search.focus();
+  await search.pressSequentially('windsurf');
+  await expect(search).toBeFocused();
+  await expect(page.locator('#vault-results')).not.toContainText('windsurf');
+  await expect(page.locator('#vault-results [data-speak-word]')).toHaveCount(0);
+  await expect(search).toHaveAccessibleName('Search unlocked vocabulary');
+
+  await page.locator('.wq-nav [data-view="play"]').click();
+  await page.locator('[data-action="part"][data-n="2"]').click();
+  await page.locator('[data-action="part"][data-n="0"]').click();
+  await page.locator('[data-action="check"]').click();
+  await page.locator('.wq-nav [data-view="vault"]').click();
+  await expect(page.locator('#vault-results b')).toHaveText('windsurf');
+  await search.fill('帆板');
+  await expect(page.locator('#vault-results [data-speak-word]')).toHaveAttribute('data-speak-word','windsurf');
+  await search.fill('好奇');
+  await expect(page.locator('#vault-results')).toContainText('No matches among unlocked words');
+  await expect(page.locator('#vault-results [data-speak-word]')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#vault-results b')).toHaveText('windsurf');
+  await expect(page.locator('#vault-results')).not.toContainText('curious');
+  expect(JSON.parse(await storage(page,progressKey(1))).score).toBe(100);
+});
+
+test('Vault respects legacy zero-XP completion and unlocks extra words after the unit',async({page})=>{
+  await page.goto('/unit2.html');
+  const key=progressKey(2);
+  const legacy=await page.evaluate(({key})=>{
+    const record={current:0,unlocked:1,completed:{0:0},mistakes:{0:3},points:0,zh:false,tab:'vault'};
+    const raw=JSON.stringify(record);
+    localStorage.setItem(key,raw);
+    return raw;
+  },{key});
+  await page.reload();
+  await expect(page.locator('#vault-results b')).toHaveText('weak');
+  await expect(page.locator('#vault-results')).not.toContainText('honest');
+  await expect(page.locator('#vault-results')).not.toContainText('radio');
+  expect(await storage(page,key)).toBe(legacy);
+  await page.evaluate(({key})=>{
+    const data=JSON.parse(localStorage.getItem(key));
+    data.completed=Object.fromEntries(Array.from({length:17},(_,i)=>[i,0]));
+    localStorage.setItem(key,JSON.stringify(data));
+  },{key});
+  await page.reload();
+  await expect(page.locator('#vault-results .vword')).toHaveCount(48);
+  await expect(page.locator('#vault-results')).toContainText('radio');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
 
 test('Unit 1: replay word-building and protect earned XP',async({page})=>{
   await page.goto('/unit1.html');
