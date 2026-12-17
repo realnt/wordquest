@@ -100,7 +100,23 @@ function emptyBuildMessage(){
   return 'Select word parts before checking.'+(state.zh?'<div lang="zh-CN">请先选择词块，再检查答案。</div>':'');
 }
 function build(p){return `<div><div class="board" aria-label="Selected word parts">${rt.selected.length?rt.selected.map((i,j)=>`<button class="answer-token" data-action="remove" data-n="${j}" title="Remove this part">${esc(p.parts[i])} ×</button>`).join(''):'<span class="empty">Tap word parts in order / 按顺序点击词块</span>'}</div><div class="tokens">${p.parts.map((part,i)=>`<button class="token ${rt.selected.includes(i)?'selected':''}" data-action="part" data-n="${i}" ${rt.answer||rt.tries>=3||rt.selected.includes(i)?'disabled':''}>${esc(part)}</button>`).join('')}</div><div class="actions"><button class="btn" data-action="check" ${rt.answer||rt.tries>=3?'disabled':''}>Check the word</button><button class="btn ghost" data-action="clear" ${rt.answer?'disabled':''}>Clear</button></div><div class="build-prompt ${rt.feedback==='empty'?'warn':''}" role="status">${rt.feedback==='empty'?emptyBuildMessage():''}</div></div>`}
-function solved(p){return `<div class="feedback" role="status"><h3>${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${rt.practice?'<p class="practice-note">Practice only — original XP and mission progress are unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">No XP this time. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">本次不加经验值。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p><div class="label" style="margin-top:15px">Explanation · 答题解释</div>${wordText(p.explain,p.explainZh,'exp')}<div class="storynote"><div class="note-title">✧ ${esc(p.tag.toUpperCase())} · HOW IT WORKS</div>${wordText(p.connection,p.connectionZh,'connection')}</div>
+const missionXP={base:100,miss:25,clue:20,minimum:20};
+function xpBreakdown(){
+ // A revisit has the saved total, not the original attempt's clues and misses.
+ if(!rt.answer||rt.practice||rt.revealedSolution)return '';
+ const points=state.completed[state.current];
+ const missCost=rt.tries*missionXP.miss,clueCost=rt.hint*missionXP.clue;
+ const minimum=missionXP.base-missCost-clueCost<missionXP.minimum;
+ const steps=[String(missionXP.base)];
+ if(rt.tries)steps.push(`${missCost} (${rt.tries} ${rt.tries===1?'miss':'misses'})`);
+ if(rt.hint)steps.push(`${clueCost} (${rt.hint} ${rt.hint===1?'clue':'clues'})`);
+ const detail=steps.length===1?'First try, no clues':steps.join(' − ');
+ return `<p class="mission-xp"><strong>+${esc(points)} Mission XP</strong> · ${detail}`+
+   (minimum?` · ${missionXP.minimum} XP minimum`:'')+
+   (state.zh?`<br><span lang="zh-CN">答错 ${rt.tries} 次，使用 ${rt.hint} 次提示${minimum?'，保底 '+missionXP.minimum+' XP':''}</span>`:'')+
+   '</p>';
+}
+function solved(p){return `<div class="feedback" role="status"><h3>${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${xpBreakdown()}${rt.practice?'<p class="practice-note">Practice only — original XP and mission progress are unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">No XP this time. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">本次不加经验值。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p><div class="label" style="margin-top:15px">Explanation · 答题解释</div>${wordText(p.explain,p.explainZh,'exp')}<div class="storynote"><div class="note-title">✧ ${esc(p.tag.toUpperCase())} · HOW IT WORKS</div>${wordText(p.connection,p.connectionZh,'connection')}</div>
  ${first&&p.formation?`<div class="storynote"><div class="note-title">◈ Word Formation</div>${wordText(p.formation,p.formationZh,'formation')}</div>`:''}
  ${first&&p.grammar?`<div class="storynote"><div class="note-title">▣ Grammar in Context</div>${wordText(p.grammar,p.grammarZh,'grammar')}</div>`:''}
  ${first&&p.history?`<div class="storynote word-history"><div class="note-title">✧ Word Discovery · ${esc(p.tag)}</div>
@@ -122,8 +138,8 @@ function mark(revealed=false){
  const n=state.current;
  const firstCompletion=!rt.practice&&state.completed[n]===undefined;
  if(firstCompletion){
-   const deduction=rt.tries*25;
-   const points=revealed?0:Math.max(20,100-rt.hint*20-deduction);
+   const deduction=rt.tries*missionXP.miss;
+   const points=revealed?0:Math.max(missionXP.minimum,missionXP.base-rt.hint*missionXP.clue-deduction);
    state.completed[n]=points;
    state.points+=points;
    state.unlocked=Math.max(state.unlocked,n+1);
