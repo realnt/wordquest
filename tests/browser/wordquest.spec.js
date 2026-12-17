@@ -31,6 +31,7 @@ test('Unit 1: replay word-building and protect earned XP',async({page})=>{
   await expect(page.locator('.feedback')).toBeVisible();
   const original=await storage(page,progressKey(1));
   expect(JSON.parse(original).earned['0']).toBe(100);
+  await expect(page.locator('.mission-xp')).toContainText('+100 Mission XP · First try, no clues');
   await page.locator('[data-action="replay"]').click();
   await expect(page.locator('.practice-note').first()).toBeVisible();
   await expect(page.locator('[data-action="part"][data-n="2"]')).toBeEnabled();
@@ -157,3 +158,60 @@ for(const name of ['index.html','unit1.html','unit2.html','unit3.html','unit4.ht
   await expect(page.locator('html')).toHaveAttribute('lang','en');
  });
 }
+
+test('Mission XP explains wrong tries and clues without awarding points again', async ({page})=>{
+  await page.goto('/unit2.html');
+  const note=page.locator('.mission-xp');
+  const choose=n=>page.locator('[data-action="choose"][data-n="'+n+'"]').click();
+  await choose(1);
+  await page.locator('[data-action="hint"]').click();
+  await expect(note).toHaveCount(0);
+  await choose(0);
+  await expect(note).toContainText('+55 Mission XP');
+  await expect(note).toContainText('100 − 25 (1 miss) − 20 (1 clue)');
+  await expect(note.locator('[lang="zh-CN"]')).toHaveCount(0);
+  await page.locator('[data-action="zh"]').first().click();
+  await expect(note.locator('[lang="zh-CN"]')).toContainText('答错 1 次，使用 1 次提示');
+  const saved=await storage(page,progressKey(2));
+  expect(JSON.parse(saved).points).toBe(55);
+  await page.locator('[data-action="replay"]').click();
+  await choose(0);
+  await expect(page.locator('.feedback')).toContainText('Practice complete');
+  await expect(note).toHaveCount(0);
+  expect(await storage(page,progressKey(2))).toBe(saved);
+  await page.reload();
+  await expect(page.locator('[data-action="replay"]')).toBeVisible();
+  await expect(note).toHaveCount(0);
+  expect(await storage(page,progressKey(2))).toBe(saved);
+});
+
+test('Mission XP shows the minimum for a difficult solve', async ({page})=>{
+  await page.goto('/unit1.html');
+  const part=n=>page.locator('[data-action="part"][data-n="'+n+'"]').click();
+  const check=()=>page.locator('[data-action="check"]').click();
+  for(let i=0;i<2;i++){
+    await part(0);
+    await check();
+    await page.locator('[data-action="hint"]').click();
+  }
+  await part(2);
+  await part(0);
+  await check();
+  const note=page.locator('.mission-xp');
+  await expect(note).toContainText('+20 Mission XP');
+  await expect(note).toContainText('100 − 50 (2 misses) − 40 (2 clues)');
+  await expect(note).toContainText('20 XP minimum');
+  expect(JSON.parse(await storage(page,progressKey(1))).earned[0]).toBe(20);
+});
+
+test('Mission XP does not award the minimum on Reveal', async ({page})=>{
+  await page.goto('/unit1.html');
+  for(let i=0;i<3;i++){
+    await page.locator('[data-action="part"][data-n="0"]').click();
+    await page.locator('[data-action="check"]').click();
+  }
+  await page.locator('[data-action="reveal"]').click();
+  await expect(page.locator('.reveal-note')).toContainText('No XP this time');
+  await expect(page.locator('.mission-xp')).toHaveCount(0);
+  expect(JSON.parse(await storage(page,progressKey(1))).earned[0]).toBe(0);
+});
