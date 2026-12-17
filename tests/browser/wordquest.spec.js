@@ -53,6 +53,30 @@ test('Unit 1: replay word-building and protect earned XP',async({page})=>{
   await expect(page.locator('[data-action="replay"]')).toBeVisible();
 });
 
+test('empty word build in a mission prompts without spending a try or moving focus',async({page})=>{
+  await page.goto('/unit1.html');
+  const check=page.getByRole('button',{name:'Check the word'});
+  const prompt=page.locator('.build-prompt');
+  const original=await storage(page,progressKey(1));
+  await check.press('Enter');
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toHaveAttribute('role','status');
+  await expect(prompt).toHaveText('Select word parts before checking.');
+  await expect(check).toBeFocused();
+  await check.press('Enter');
+  expect(await storage(page,progressKey(1))).toBe(original);
+  await expect(page.locator('[data-action="reveal"]')).toHaveCount(0);
+  await page.locator('[data-action="part"][data-n="2"]').click();
+  await expect(prompt).toBeEmpty();
+  await page.locator('[data-action="part"][data-n="0"]').click();
+  await check.click();
+  expect(JSON.parse(await storage(page,progressKey(1))).earned['0']).toBe(100);
+  await page.locator('[data-action="replay"]').click();
+  await check.click();
+  await expect(prompt).toBeVisible();
+  expect(JSON.parse(await storage(page,progressKey(1))).earned['0']).toBe(100);
+});
+
 test('Unit 2: retry choice, reveal solution and maintain original score',async({page})=>{
   await page.goto('/unit2.html');
   await page.locator('[data-action="choose"][data-n="0"]').click();

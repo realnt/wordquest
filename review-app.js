@@ -15,7 +15,7 @@
  const args=new URLSearchParams(window.location.search);
  let mode=args.get('mode')==='mistakes'?'mistakes':'today';
  let stage='overview',currentId=null,zh=false,error='',rt=attempt();
- function attempt(){return {tries:0,hint:0,selected:[],wrongChoices:[],revealed:{},
+ function attempt(){return {tries:0,feedback:'',hint:0,selected:[],wrongChoices:[],revealed:{},
    answer:false,result:null,busy:false};}
  function state(){return memory.read(localStorage);}
  function session(reviewState){
@@ -66,6 +66,9 @@
        `</span><span>`+esc(p.options[i])+`</span></button>`).join('')+
      `</div>`;
  }
+ function emptyBuildMessage(){
+   return 'Select word parts before checking.'+(zh?'<div lang="zh-CN">请先选择词块，再检查答案。</div>':'');
+ }
  function build(p){
    const selected=rt.selected.map((idx,n)=>
      `<button type="button" class="answer-token" data-action="remove" data-n="`+
@@ -79,7 +82,7 @@
      `</div><div class="tokens">`+parts+`</div><div class="actions">`+
      `<button class="btn" data-action="check" `+(rt.tries>=3?'disabled':'')+
      `>Check the word</button><button class="btn ghost" data-action="clear">Clear</button>`+
-     `</div></div>`;
+     `</div><div class="build-prompt ${rt.feedback==='empty'?'warn':''}" role="status">${rt.feedback==='empty'?emptyBuildMessage():''}</div></div>`;
  }
  function start(which){
    mode=which;error='';rt=attempt();currentId=null;
@@ -138,7 +141,7 @@
    const clue=rt.hint?`<div class="hints"><div class="label">CLUE `+rt.hint+
      `</div>`+wordText(p.hints[rt.hint-1],p.hintsZh[rt.hint-1],'hint')+
      `</div>`:'';
-   const warning=rt.tries?`<div class="warn" role="status">`+
+   const warning=rt.feedback==='wrong'?`<div class="warn attempt-warning" role="status">`+
      (rt.tries>=3?'Three tries used. Reveal the answer to continue.':'Not quite. Try again or use a clue.')+
      `</div>`:'';
    return `<section class="panel pad">`+info+
@@ -234,6 +237,7 @@
  }
  function wrong(){
    if(rt.tries>=3)return;
+   rt.feedback='wrong';
    rt.tries++;rt.selected=[];draw();
  }
  node.addEventListener('click',event=>{
@@ -259,14 +263,22 @@
    }
    if(action==='part'){
      if(p.mode==='build'&&Number.isInteger(idx)&&idx>=0&&idx<p.parts.length&&
-       !rt.selected.includes(idx)&&rt.tries<3){rt.selected.push(idx);draw();}
+       !rt.selected.includes(idx)&&rt.tries<3){rt.feedback='';rt.selected.push(idx);draw();}
      return;
    }
    if(action==='remove'&&Number.isInteger(idx)&&idx>=0&&idx<rt.selected.length){
      rt.selected.splice(idx,1);draw();return;
    }
    if(action==='clear'){rt.selected=[];draw();return;}
-   if(action==='check'&&p.mode==='build'&&rt.selected.length&&rt.tries<3){
+   if(action==='check'&&p.mode==='build'&&rt.tries<3){
+     if(!rt.selected.length){
+       rt.feedback='empty';
+       node.querySelector('.attempt-warning')?.remove();
+       const prompt=node.querySelector('.build-prompt');
+       prompt.classList.add('warn');
+       prompt.innerHTML=emptyBuildMessage();
+       return;
+     }
      if(checkBuild(p))submit(false);else wrong();return;
    }
    if(action==='reveal'&&rt.tries>=3)submit(true);
