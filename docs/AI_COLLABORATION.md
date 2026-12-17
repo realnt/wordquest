@@ -18,7 +18,7 @@ The repository is **currently public**; code, issues and discussions may be visi
 ## Workflow
 
 1. Create or reuse an **Issue**. Scope one task, describe observed behavior, record acceptance criteria and link the baseline commit. Use the [canonical change-request form](Master_Blueprint.md#appendix-b--reusable-change-request-template) when helpful.
-2. Assign **one writer per issue** (ChatGPT, Claude or a human); record that assignment in the Issue. Prefer `chatgpt/...` or `claude/...` branch prefixes for new tasks. The assigned writer opens a feature branch and PR; neither assistant edits `main` directly.
+2. Follow [writer coordination](../AGENTS.md#writer-coordination) for claims, branches and handoffs. The assigned writer opens a scoped PR. Do not edit `main` directly.
 3. Assign the **other assistant as an independent reviewer**. An assistant never approves its own work. The reviewer reads the current source files, Issue, PR and tests, identifies specific problems and challenges assumptions.
 4. Hand off **through GitHub when the assistant has authorized access**. The writer and reviewer post on the Issue or PR directly **when their connected tools permit it**. The owner starts the next assistant with the Issue or PR link. Reviews include exact paths/sections, the reviewed commit SHA, test evidence, missing evidence and a GO/NO-GO decision. If direct access or commenting is unavailable, the owner transfers the review to GitHub. Never assume another chat has seen a message.
 5. The assigned writer handles the review in the same PR branch; the reviewer checks the updated diff. If both assistants need to implement alternatives, use **separate branches** and explicitly reconcile them.
