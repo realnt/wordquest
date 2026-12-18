@@ -22,6 +22,7 @@ test('main-game Unit 1 completion seeds exactly one FSRS card without rewriting 
  await page.locator('[data-action="part"][data-n="2"]').click();
  await page.locator('[data-action="part"][data-n="0"]').click();
  await page.locator('[data-action="check"]').click();
+ await expect(page.locator('.mission-xp')).toContainText('+100');
  const saved=await page.evaluate(()=>({
   game:localStorage.getItem('wordquest_g7u1_v1'),
   review:JSON.parse(localStorage.getItem('wordquest_review_v1'))
@@ -98,9 +99,11 @@ test('Review my mistakes: same-day repeat is practice-only and preserves origina
  await page.goto('/unit1.html');
  await page.locator('[data-action="part"][data-n="0"]').click();
  await page.locator('[data-action="check"]').click();
+ await expect(page.locator('.attempt-warning')).toBeVisible();
  await page.locator('[data-action="part"][data-n="2"]').click();
  await page.locator('[data-action="part"][data-n="0"]').click();
  await page.locator('[data-action="check"]').click();
+ await expect(page.locator('.mission-xp')).toContainText('+75');
  const original=await page.evaluate(()=>localStorage.getItem('wordquest_g7u1_v1'));
  await page.goto('/review.html?mode=mistakes&auto=1');
  await expect(page.locator('.mission-title')).toBeVisible();
@@ -213,6 +216,9 @@ for(const review of [false,true]){
    expect(await snapshot()).toEqual(afterMiss);
    await check.click();
    if(review)await expect(page.locator('.review-note')).toContainText('FSRS result: Again');
-   else expect(JSON.parse((await snapshot())[0]).earned['0']).toBe(75);
+   else{
+    await expect(page.locator('.mission-xp')).toContainText('+75');
+    expect(JSON.parse((await snapshot())[0]).earned['0']).toBe(75);
+   }
  });
 }
