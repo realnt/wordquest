@@ -134,7 +134,14 @@ for(const [index,title,wrongOptions] of authoredBatch){
 for(const [index,title,wrong,correct] of [[7,'Robot Test',['copy it','replace it'],'improve it'],[8,'Club Weekend',['hiking','cycling'],'camping']]){
  test('Context revision preserves correct answer and score: '+title,async({page})=>{
    await seedMission(page,index,false);
-   for(const word of wrong) await keys(page,choose(page,word));
+   const expected=await page.evaluate(i=>window.WordQuestUnit1.missions[i].distractorFeedback,index);
+   for(const [offset,word] of wrong.entries()){
+     const option=choose(page,word);
+     await keys(page,option);
+     await expect(option).toBeDisabled();
+     await expect(diagnosis(page).locator('[lang="en"]')).toHaveText(expected[word].en);
+     await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).misses[index]).toBe(offset+1);
+   }
    await keys(page,choose(page,correct));
    await expect(page.locator('.mission-xp')).toContainText('+50 Mission XP');
    await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).earned[index]).toBe(50);
