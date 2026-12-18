@@ -26,7 +26,7 @@ const puzzles=first?special.missions.map((m,i)=>{
     history:special.originExtras[i].en,historyZh:special.originExtras[i].zh,
     formation:translation.formation,formationZh:translation.formationZh,
     grammar:translation.grammar,grammarZh:translation.grammarZh,
-    url:m.url,chapter:m.ch,icon:m.icon
+    url:m.url,chapter:m.ch,icon:m.icon,iconAfterAnswer:m.iconAfterAnswer
   };
 }):DATA.missions[unit];
 const glossary=first?Object.values(special.glossary).flat():DATA.glossaries[String(unit)];
@@ -58,8 +58,32 @@ function readSave(){
  data.current=Math.max(0,Math.min(puzzles.length-1,data.current||0));
  return {raw,record,data};
 }
-let state=defaults();
-try{state=readSave().data}catch(_e){/* Keep unreadable saves untouched. */}
+let state=defaults(),openedSave;
+try{openedSave=readSave();state=openedSave.data}catch(_e){/* Keep unreadable saves untouched. */}
+const requestedEntry=window.location?.search?new URLSearchParams(window.location.search).get('entry'):null;
+const hasEntry=(requestedEntry==='next'||requestedEntry==='map')&&Boolean(window.WordQuestShell.unitNavigation);
+const entryTabs=['play','map','vault','results'];
+let entryUnavailable=false;
+if(hasEntry){
+ const target=window.WordQuestShell.unitNavigation(openedSave?.raw,unit,puzzles.length);
+ if(target.kind==='unavailable')entryUnavailable=true;
+ else{
+   const previous=window.history?.state?.wordQuestEntry;
+   if(previous?.unit===unit&&Number.isInteger(previous.index)&&previous.index>=0&&
+      previous.index<puzzles.length&&previous.index<=target.unlocked&&entryTabs.includes(previous.tab)){
+     // A refresh stays on the opened question or view, even before a save.
+     state.current=previous.index;state.tab=previous.tab;
+   }else if(requestedEntry==='map'||target.kind==='complete')state.tab='map';
+   else {state.current=target.index;state.tab='play';}
+ }
+}
+function rememberEntryView(){
+ if(!hasEntry||entryUnavailable||!window.history?.replaceState)return;
+ const prior=window.history.state, saved=prior?.wordQuestEntry;
+ if(saved?.unit===unit&&saved.index===state.current&&saved.tab===state.tab)return;
+ try{window.history.replaceState({...prior,wordQuestEntry:{unit,index:state.current,tab:state.tab}},'');}
+ catch(_){/* No persistent progress write for a navigation hint. */}
+}
 // Stable per-mission shuffle: hints and translation redraws never move options.
 function optionOrder(p,index){
  const indices=p.options.map((_,i)=>i);
@@ -225,9 +249,9 @@ function choiceDiagnosis(p){
  return `<div class="distractor-feedback"><div lang="en">${esc(feedback.en)}</div>`+
   (state.zh&&feedback.zh?`<div class="cn" lang="zh-CN">${esc(feedback.zh)}</div>`:'')+'</div>';
 }
-function play(){const p=puzzles[state.current],n=state.current;const passed=state.completed[n]!==undefined;const answerVisible=rt.answer||(passed&&!rt.practice);return `<section class="panel pad"><div class="stage-title"><div class="eyebrow">MISSION ${n+1} / ${puzzles.length}</div><span class="pill">${first?esc((p.chapter?'CHAPTER '+p.chapter+' · ':'')+info.theme):esc(info.theme)}</span></div><h2 class="mission-title">${esc(p.title)}</h2>${state.zh?`<div class="cn-title" lang="zh-CN">${esc(p.titleZh)}</div>`:''}${rt.practice?'<div class="practice-note" role="status">Practice mode · You can try this mission again. Your existing XP and completion are safe.</div>':''}<div class="story">${first&&p.icon?`<span class="mission-emoji" aria-hidden="true">${p.icon}</span>`:''}<div class="label">YOUR MISSION ${state.zh?'· 任务背景':''}</div>${wordText(p.scene,p.sceneZh,'scene')}</div><div style="margin-top:19px"><div class="label">YOUR QUESTION ${state.zh?'· 任务问题':''}</div><div class="question">${wordText(p.question,p.questionZh,'question')}</div></div>${!answerVisible?(p.mode==='build'?build(p):choices(p)):''}${rt.feedback==='wrong'&&!answerVisible?`<div class="warn attempt-warning" role="status">${rt.tries>=3?'Three tries used. Reveal the answer to learn from it.':'Not quite. Try again or use a clue.'}${state.zh?'<div class="cn" style="border:0;padding-left:0">答案还不对。可以使用提示；尝试三次后可查看正确解法。</div>':''}${choiceDiagnosis(p)}</div>`:''}${!answerVisible?`<div class="actions"><button class="btn alt" data-action="hint" ${rt.hint>=2?'disabled':''}>💡 ${rt.hint===0?'Give me a clue':rt.hint===1?'Another clue':'Clues unlocked'}${clueCost()}</button>${rt.tries>=3?'<button class="btn" data-action="reveal">Reveal solution</button>':''}</div>${rt.hint?`<div class="hints"><div class="label">CLUE ${rt.hint}</div>${wordText(p.hints[rt.hint-1],p.hintsZh[rt.hint-1],'hint')}</div>`:''}`:solved(p)}<div class="divider"></div><div class="actions"><button class="btn ghost small" data-action="view" data-view="map">🗺️ All missions</button><button class="btn ghost small" data-action="zh">${state.zh?'中文辅助 ON':'中文辅助 OFF'}</button></div></section>`}
+function play(){const p=puzzles[state.current],n=state.current;const passed=state.completed[n]!==undefined;const answerVisible=rt.answer||(passed&&!rt.practice);return `<section class="panel pad"><div class="stage-title"><div class="eyebrow">MISSION ${n+1} / ${puzzles.length}</div><span class="pill">${first?esc((p.chapter?'CHAPTER '+p.chapter+' · ':'')+info.theme):esc(info.theme)}</span></div><h2 class="mission-title">${esc(p.title)}</h2>${state.zh?`<div class="cn-title" lang="zh-CN">${esc(p.titleZh)}</div>`:''}${rt.practice?'<div class="practice-note" role="status">Practice mode · You can try this mission again. Your existing XP and completion are safe.</div>':''}<div class="story">${first&&p.icon&&(!p.iconAfterAnswer||answerVisible)?`<span class="mission-emoji" aria-hidden="true">${p.icon}</span>`:''}<div class="label">YOUR MISSION ${state.zh?'· 任务背景':''}</div>${wordText(p.scene,p.sceneZh,'scene')}</div><div style="margin-top:19px"><div class="label">YOUR QUESTION ${state.zh?'· 任务问题':''}</div><div class="question">${wordText(p.question,p.questionZh,'question')}</div></div>${!answerVisible?(p.mode==='build'?build(p):choices(p)):''}${rt.feedback==='wrong'&&!answerVisible?`<div class="warn attempt-warning" role="status">${rt.tries>=3?'Three tries used. Reveal the answer to learn from it.':'Not quite. Try again or use a clue.'}${state.zh?'<div class="cn" style="border:0;padding-left:0">答案还不对。可以使用提示；尝试三次后可查看正确解法。</div>':''}${choiceDiagnosis(p)}</div>`:''}${!answerVisible?`<div class="actions"><button class="btn alt" data-action="hint" ${rt.hint>=2?'disabled':''}>💡 ${rt.hint===0?'Give me a clue':rt.hint===1?'Another clue':'Clues unlocked'}${clueCost()}</button>${rt.tries>=3?'<button class="btn" data-action="reveal">Reveal solution</button>':''}</div>${rt.hint?`<div class="hints"><div class="label">CLUE ${rt.hint}</div>${wordText(p.hints[rt.hint-1],p.hintsZh[rt.hint-1],'hint')}</div>`:''}`:solved(p)}<div class="divider"></div><div class="actions"><button class="btn ghost small" data-action="view" data-view="map">🗺️ All missions</button><button class="btn ghost small" data-action="zh">${state.zh?'中文辅助 ON':'中文辅助 OFF'}</button></div></section>`}
 function map(){
-  const tiles=items=>`<div class="mapgrid" style="margin-top:16px">${items.map(([p,i])=>`<button class="maptile ${state.current===i?'current':''}" data-action="jump" data-n="${i}" ${i>state.unlocked?'disabled':''}><span class="pill">${state.completed[i]!==undefined?'✓ Completed':i>state.unlocked?'🔒 Locked':'▶ Available'} · ${i+1}</span><b>${p.icon?p.icon+' ':''}${esc(p.title)}</b><small>${state.completed[i]!==undefined?esc(p.word):'Solve to reveal'}</small></button>`).join('')}</div>`;
+  const tiles=items=>`<div class="mapgrid" style="margin-top:16px">${items.map(([p,i])=>`<button class="maptile ${state.current===i?'current':''}" data-action="jump" data-n="${i}" ${i>state.unlocked?'disabled':''}><span class="pill">${state.completed[i]!==undefined?'✓ Completed':i>state.unlocked?'🔒 Locked':'▶ Available'} · ${i+1}</span><b>${p.icon&&(!p.iconAfterAnswer||state.completed[i]!==undefined)?p.icon+' ':''}${esc(p.title)}</b><small>${state.completed[i]!==undefined?esc(p.word):'Solve to reveal'}</small></button>`).join('')}</div>`;
   const items=puzzles.map((p,i)=>[p,i]);
   const groups=first?special.chapters.map(ch=>`<section aria-label="Chapter ${esc(ch.id)}"><h3 class="chapter-heading">${ch.icon} Chapter ${esc(ch.id)} · ${esc(ch.name)}</h3>${tiles(items.filter(([p])=>p.chapter===ch.id))}</section>`).join(''):tiles(items);
   return `<section class="panel pad"><div class="row"><h2 style="margin:0">Mission map · 闯关地图</h2><span class="pill">${completeCount()}/${puzzles.length}</span></div><p class="footnote">Solve missions in order. Finished missions can be replayed. / 按顺序通关，已完成的任务可以重玩。</p>${groups}<div class="divider"></div><button class="btn ghost" data-action="restart">Restart this unit / 重置本单元</button></section>`;
@@ -258,7 +282,18 @@ function vault(){
   return `<section class="panel pad"><div class="row"><h2 style="margin:0">Word Vault · Unit ${unit}</h2><span class="pill">${entries.length} unlocked · ${glossary.length} entries</span></div><p class="footnote"><span lang="en">Mission words unlock after their missions. Extra words unlock after the unit.</span> <span lang="zh-CN">完成对应关卡可解锁词汇；完成本单元后可查看补充词汇。</span></p>${locked?`<p class="footnote">${locked} locked / ${locked} 个未解锁</p>`:''}<input type="search" class="search" id="search" placeholder="Search unlocked words or Chinese meanings..." value="${esc(rt.query)}" aria-label="Search unlocked vocabulary" aria-controls="vault-results"><div class="vaultgrid" id="vault-results" aria-live="polite">${vaultCards(entries,rt.query)}</div></section>`;
 }
 function results(){const missed=Object.keys(state.mistakes).map(Number).filter(x=>state.mistakes[x]>0);return `<section class="panel pad"><div class="success-banner"><div style="font-size:57px">🏆</div><div class="eyebrow">UNIT ${unit} COMPLETE</div><h2>You're a Word Explorer!</h2><p>${puzzles.length} missions completed. / 本单元 ${puzzles.length} 关完成。</p><div class="stats" style="justify-content:center"><div class="pill">⭐ ${state.points} XP</div><div class="pill">✓ ${completeCount()} solved</div><div class="pill">📖 ${glossary.length} textbook terms</div></div></div><div class="divider"></div><h3>Words to revisit · 值得复习</h3>${missed.length?`<div class="recap">${missed.map(n=>`<button class="btn ghost small" data-action="jump" data-n="${n}">${esc(puzzles[n].word)} ↺</button>`).join('')}</div>`:'<p class="footnote">No mistakes recorded. Try again with fewer clues!</p>'}<div class="actions">${missed.length?'<a class="btn alt" href="review.html?mode=mistakes&amp;auto=1">↺ Review my mistakes</a>':''}<a class="btn" href="index.html">Explore other units</a><button class="btn alt" data-action="view" data-view="map">Replay missions</button><button class="btn ghost" data-action="view" data-view="vault">Open vocabulary</button></div></section>`}
-function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;$.innerHTML=`<main class="container wq-page">${header()}${hero()}${saveWarning?'<p class="warn" role="alert">'+saveWarning+'</p>':''}<div class="main-grid"><div>${state.tab==='vault'?vault():state.tab==='map'?map():state.tab==='results'?results():play()}</div>${side()}</div>${window.WordQuestShell.footer()}</main>`;
+function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;
+ if(entryUnavailable){
+   $.innerHTML='<main class="container wq-page">'+window.WordQuestShell.header({home:true,unit})+
+     '<section class="panel pad" role="alert"><h2 id="entry-unavailable">Check saved progress · 核对存档</h2>'+
+     '<p>We could not verify which mission is unlocked. Your saved progress was not changed. '+
+     '<span lang="zh-CN">无法核对已解锁关卡，存档未被改动。</span></p>'+
+     '<a class="btn" href="index.html#cards">Choose a unit <span lang="zh-CN">选择单元</span></a></section>'+
+     window.WordQuestShell.footer()+'</main>';
+   return;
+ }
+ rememberEntryView();
+ $.innerHTML=`<main class="container wq-page">${header()}${hero()}${saveWarning?'<p class="warn" role="alert">'+saveWarning+'</p>':''}<div class="main-grid"><div>${state.tab==='vault'?vault():state.tab==='map'?map():state.tab==='results'?results():play()}</div>${side()}</div>${window.WordQuestShell.footer()}</main>`;
  if(state.tab==='vault'){const input=$.querySelector('#search');input.addEventListener('input',()=>{rt.query=input.value;$.querySelector('#vault-results').innerHTML=vaultCards(vaultEntries(),rt.query);});}
 }
 function mark(revealed=false){
@@ -334,4 +369,9 @@ $.addEventListener('click',ev=>{
  else handleClick(button);
 });
 draw();
+if(hasEntry){
+ const heading=$.querySelector(entryUnavailable?'#entry-unavailable':state.tab==='play'?'.mission-title':'.main-grid h2');
+ heading?.setAttribute('tabindex','-1');
+ heading?.focus({preventScroll:true});
+}
 })();

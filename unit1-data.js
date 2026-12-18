@@ -34,7 +34,7 @@ const missions=[
     "copy it":{"en":"Copying would give you another robot. How many robots are in the two tests?","zh":"复制会多出一台机器人。两次测试一共用了几台？"},
     "replace it":{"en":"Check what was replaced: the wheels or the whole robot?","zh":"换掉的是轮子，还是整台机器人？"}
   },hint:['The robot is better than it was before.','Choose the expression that means make better.'],explain:'IMPROVE means make better. But do not assume it comes from IM- (“not”) + PROVE.',zh:'improve：改善、改进。注意：不能机械拆成 im-（否定）+ prove。',origin:'Etymonline traces improve to Anglo-French emprouwer, “turn to profit,” not to the modern word prove. Spelling can mislead!',url:'https://www.etymonline.com/word/improve'},
- {ch:'B',icon:'⛺',title:'Club Weekend',type:'choice',word:'camp',scene:'The team rides bikes to the forest, walks along a trail, then puts up tents to sleep in.',question:'Which activity describes how the team will spend the night?',options:['hiking','camping','cycling'],answer:1,
+ {ch:'B',icon:'⛺',iconAfterAnswer:true,title:'Club Weekend',type:'choice',word:'camp',scene:'The team rides bikes to the forest, walks along a trail, then puts up tents to sleep in.',question:'Which activity describes how the team will spend the night?',options:['hiking','camping','cycling'],answer:1,
   distractorFeedback:{
     "hiking":{"en":"Hiking fits the walk along the trail. What happens after the walk?","zh":"徒步对应的是沿小径步行的那一段。走完之后，队员们又做了什么？"},
     "cycling":{"en":"Cycling fits the trip to the forest. Which part of the plan is about the night?","zh":"骑行对应的是到达森林的那一段。计划的哪一部分说的是晚上？"}

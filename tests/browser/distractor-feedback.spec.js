@@ -147,3 +147,29 @@ for(const [index,title,wrong,correct] of [[7,'Robot Test',['copy it','replace it
    await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).earned[index]).toBe(50);
  });
 }
+
+for(const zh of [false,true]){
+ test('Club Weekend withholds answer art until solved, including map and practice (Chinese '+zh+')',async({page})=>{
+   await seedMission(page,8,zh);
+   const story=page.locator('.story'),icon=story.locator('.mission-emoji');
+   await expect(story).toContainText('puts up tents to sleep in');
+   await expect(icon).toHaveCount(0);
+   await page.locator('.main-grid > div [data-action="view"][data-view="map"]').click();
+   const tile=page.locator('.maptile[data-n="8"]');
+   await expect(tile).toContainText('Club Weekend');
+   await expect(tile).not.toContainText('⛺');
+   await expect(page.locator('.maptile[data-n="7"]')).toContainText('🛠');
+   await tile.click();
+   await keys(page,choose(page,'hiking'));
+   await expect(icon).toHaveCount(0);
+   await keys(page,choose(page,'camping'));
+   await expect(icon).toHaveText('⛺');
+   await expect.poll(async()=>JSON.parse((await snapshot(page))[1])?.cards?.['u1:m8']?.reviewCount).toBe(0);
+   const saved=await snapshot(page);
+   await page.locator('[data-action="replay"]').click();
+   await expect(icon).toHaveCount(0);
+   await keys(page,choose(page,'camping'));
+   await expect(icon).toHaveText('⛺');
+   expect(await snapshot(page)).toEqual(saved);
+ });
+}
