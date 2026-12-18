@@ -114,17 +114,27 @@
      `<p class="sidefoot">Remembered means you recalled a word on a later day without a hint and FSRS estimates ≥ 7-day stability. It can change after mistakes.</p>`+
      `</section>`;
  }
+ function finished(s){
+   const completed=s.results.length;
+   const [title,titleZh,detail,detailZh]=completed
+     ?['🏆 Review finished','复习已完成',completed+(completed===1?' activity completed.':' activities completed.'),
+       '已完成 '+completed+' 项练习。']
+     :mode==='today'
+       ?['Nothing due today','今天没有待复习的词','You can keep playing missions and return later.',
+         '你可以继续闯关，之后再回来复习。']
+       :['No mistakes to review','暂无可复习的错题','Completed missions with mistakes appear here.',
+         '答错过的已完成关卡会出现在这里。'];
+   return `<section class="panel pad review-finish"><h2>`+title+
+     ` · <span lang="zh-CN">`+titleZh+`</span></h2><p>`+detail+
+     ` <span lang="zh-CN">`+detailZh+`</span></p>`+
+     (completed?`<p class="footnote">Mission XP is unchanged. <span lang="zh-CN">关卡 XP 保持不变。</span></p>`:'')+
+     `<div class="actions"><button class="btn" data-action="exit">Review overview</button>`+
+     `<a class="btn ghost" href="index.html">All units</a></div></section>`;
+ }
  function current(s){
    if(!allowedSession(s))return `<section class="panel pad"><h2>No review session</h2>`+
      `<p>Select a practice mode to begin.</p><button class="btn" data-action="exit">Review menu</button></section>`;
-   if(s.cursor>=s.ids.length){
-     const completed=s.results.length;
-     return `<section class="panel pad review-finish"><h2>🏆 Review finished</h2>`+
-       `<p>`+(completed?esc(completed)+' activities completed.':'Nothing is due right now. / 今天没有待复习的词。')+
-       `</p><p class="footnote">You can return tomorrow for spaced practice. Mission XP is unchanged.</p>`+
-       `<div class="actions"><button class="btn" data-action="exit">Review overview</button>`+
-       `<a class="btn ghost" href="index.html">All units</a></div></section>`;
-   }
+   if(s.cursor>=s.ids.length)return finished(s);
    const id=s.ids[s.cursor],p=data.mission(id),candidate=byId.get(id);
    if(!p||!candidate) return `<section class="panel pad"><h2>Content changed</h2>`+
      `<p>Review item is no longer available. Your saved data was not overwritten.</p>`+
