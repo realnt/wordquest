@@ -7,7 +7,7 @@ const vm=require('node:vm');
 const root=path.resolve(__dirname,'..');
 const read=filename=>fs.readFileSync(path.join(root,filename),'utf8');
 function game(unit,saved){
-  const data=new Map(Object.entries(saved||{}));
+  const data=saved instanceof Map?saved:new Map(Object.entries(saved||{}));
   const events={},inputs={};
   const app={
     innerHTML:'',addEventListener:(type,cb)=>{events[type]=cb;},
@@ -37,6 +37,58 @@ function game(unit,saved){
   return {app,data,click,context,readKey:key=>JSON.parse(data.get(key)||'null')};
 }
 const KEY1='wordquest_g7u1_v1',KEY2='wordquest_g7u2_semester_v1';
+// Full storage must not lock the learner out of already saved material.
+{
+ const raw=JSON.stringify({current:0,unlocked:1,completed:{0:100},
+  mistakes:{},points:100,tab:'play',zh:false});
+ const g=game(2,{[KEY2]:raw});
+ g.context.localStorage.setItem=()=>{throw new Error('QuotaExceededError');};
+ g.click('view',{view:'map'});
+ assert.match(g.app.innerHTML,/Mission map · 闯关地图/);
+ g.click('view',{view:'vault'});
+ assert.match(g.app.innerHTML,/id="search"/);
+ g.click('zh');
+ assert.match(g.app.innerHTML,/中文辅助 ON/);
+ g.click('jump',{n:'1'});
+ assert.match(g.app.innerHTML,/MISSION 2/);
+ assert.match(g.app.innerHTML,/Preferences not saved/);
+ g.click('view',{view:'map'});
+ g.click('restart');
+ assert.match(g.app.innerHTML,/Mission map · 闯关地图/);
+ assert.match(g.app.innerHTML,/Could not save/);
+ assert.equal(g.data.get(KEY2),raw,'A refused reset may not erase or rewrite progress');
+}
+// Separate tabs over the same browser store; no Web Locks in the VM.
+for(const unit of [1,2]){
+ const first=unit===1,key=first?KEY1:KEY2;
+ const shared=new Map([[key,JSON.stringify(first
+  ?{current:0,maxUnlocked:0,earned:{},misses:{},score:0,view:'play',zh:false,legacyMeta:'keep'}
+  :{current:0,unlocked:0,completed:{},mistakes:{},points:0,tab:'play',zh:false,legacyMeta:'keep'})]]);
+ const a=game(unit,shared),b=game(unit,shared),stale=game(unit,shared);
+ const miss=()=>{if(first){a.click('part',{n:'0'});a.click('check');}else a.click('choose',{n:'1'});};
+ const solve=g=>{if(first){g.click('part',{n:'2'});g.click('part',{n:'0'});g.click('check');}
+  else g.click('choose',{n:'0'});};
+ miss();solve(a);
+ const x=a.readKey(key);
+ for(const [action,data] of [['view',{view:'vault'}],['view',{view:'map'}],['zh',{}],['jump',{n:'0'}]]){
+  b.click(action,data);
+  const y=b.readKey(key);
+  for(const field of (first?['score','earned','maxUnlocked','misses']:['points','completed','unlocked','mistakes']).concat('legacyMeta'))
+   assert.deepEqual(y[field],x[field],`Unit ${unit}: old tab ${action} must preserve ${field}`);
+ }
+ solve(stale);
+ assert.equal(stale.readKey(key)[first?'score':'points'],75,'A stale completion must not award twice');
+ a.context.window.confirm=()=>false;
+ const before=a.data.get(key);a.click('restart');
+ assert.equal(a.data.get(key),before,'Cancelled reset never writes');
+ a.context.window.confirm=()=>true;
+ shared.set('wordquest_review_v1','{"unchanged":true}');
+ a.click('restart');b.click('view',{view:'vault'});
+ assert.deepEqual(b.readKey(key)[first?'earned':'completed'],{},'An old tab may not bring back cleared progress');
+ assert.equal(b.readKey(key)[first?'score':'points'],0);
+ assert.equal(shared.get('wordquest_review_v1'),'{"unchanged":true}');
+}
+
 {
  const g=game(1,{});
  const data=g.context.window.WordQuestUnit1;
