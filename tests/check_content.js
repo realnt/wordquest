@@ -22,6 +22,22 @@ function reachable(target,parts){
  }
  return search('',parts);
 }
+function validateDistractorFeedback(m,mode,context){
+ const feedback=m.distractorFeedback;
+ if(feedback===undefined)return;
+ assert.equal(mode,'choice',context+' distractor feedback requires a multiple-choice mission');
+ assert.ok(feedback&&typeof feedback==='object'&&!Array.isArray(feedback),
+   context+' distractor feedback must be keyed by option text');
+ const wrong=Array.from(m.options).filter((_,i)=>i!==m.answer).sort();
+ assert.deepEqual(Object.keys(feedback).sort(),wrong,
+   context+' diagnose every wrong option and never the correct answer');
+ for(const [option,copy] of Object.entries(feedback)){
+   for(const lang of ['en','zh']){
+     assert.ok(typeof copy?.[lang]==='string'&&copy[lang].trim(),
+       context+' missing '+lang+' diagnosis for '+option);
+   }
+ }
+}
 let checked=0,builds=0,choices=0;
 for(let unit=1;unit<=6;unit++){
  const puzzles=unit===1?special.missions:shared.missions[unit];
@@ -53,6 +69,7 @@ for(let unit=1;unit<=6;unit++){
      }else assert.ok(reachable(m.word,parts),context+' has no correct build path');
      builds++;
    }else assert.fail(context+' unknown mission mode: '+mode);
+   validateDistractorFeedback(m,mode,context);
    checked++;
  }
 }
@@ -62,6 +79,16 @@ assert.equal(special.missions.length,23);
 assert.equal(special.missionTranslations.length,23);
 assert.equal(special.originExtras.length,23);
 console.log('Content checks passed:',checked,'missions,',builds,'word builds,',choices,'choices.');
+
+// Keep the first authored example covered without requiring feedback on unreviewed missions.
+const feedbackPilot=special.missions[3];
+assert.equal(feedbackPilot.word,'curious');
+assert.ok(feedbackPilot.distractorFeedback,'Unit 1 mission 4 is missing its authored diagnoses');
+for(const {en,zh} of Object.values(feedbackPilot.distractorFeedback)){
+ assert.doesNotMatch(en,/\bcurious\b/i,'Unit 1 mission 4 diagnosis leaks the English answer');
+ assert.doesNotMatch(zh,/好奇/,'Unit 1 mission 4 diagnosis leaks the Chinese answer');
+}
+console.log('Distractor feedback checks passed: keyed bilingual diagnoses for Unit 1 mission 4.');
 
 /* v1.5.3: Chinese question and scene text must not contain the Chinese gloss of the answer for U2 M10 (preparation → 准备). */
 {
