@@ -15,13 +15,67 @@ for(let unit=1;unit<=6;unit++){
     await page.locator('.wq-nav [data-view="map"]').click();
     await expect(page.locator('.maptile').first()).toBeVisible();
     await page.locator('.wq-nav [data-view="vault"]').click();
-    await expect(page.locator('.vword').first()).toBeVisible();
-    await expect(page.locator('.speak-word').first()).toBeVisible();
+    await expect(page.locator('#vault-results')).toContainText('Play a mission');
+    await expect(page.locator('#vault-results .speak-word')).toHaveCount(0);
     await page.locator('.wq-nav [data-view="play"]').click();
     await expect(page.locator('.mission-title')).toBeVisible();
     expect(errors).toEqual([]);
   });
 }
+
+test('Vault search excludes both terms and translations of locked missions',async({page})=>{
+  await page.goto('/unit1.html');
+  await page.locator('.wq-nav [data-view="vault"]').click();
+  const search=page.locator('#search');
+  await search.focus();
+  await search.pressSequentially('windsurf');
+  await expect(search).toBeFocused();
+  await expect(page.locator('#vault-results')).not.toContainText('windsurf');
+  await expect(page.locator('#vault-results [data-speak-word]')).toHaveCount(0);
+  await expect(search).toHaveAccessibleName('Search unlocked vocabulary');
+
+  await page.locator('.wq-nav [data-view="play"]').click();
+  await page.locator('[data-action="part"][data-n="2"]').click();
+  await page.locator('[data-action="part"][data-n="0"]').click();
+  await page.locator('[data-action="check"]').click();
+  await expect(page.locator('.mission-xp')).toContainText('+100');
+  await page.locator('.wq-nav [data-view="vault"]').click();
+  await expect(page.locator('#vault-results b')).toHaveText('windsurf');
+  await search.fill('帆板');
+  await expect(page.locator('#vault-results [data-speak-word]')).toHaveAttribute('data-speak-word','windsurf');
+  await search.fill('好奇');
+  await expect(page.locator('#vault-results')).toContainText('No matches among unlocked words');
+  await expect(page.locator('#vault-results [data-speak-word]')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#vault-results b')).toHaveText('windsurf');
+  await expect(page.locator('#vault-results')).not.toContainText('curious');
+  expect(JSON.parse(await storage(page,progressKey(1))).score).toBe(100);
+});
+
+test('Vault respects legacy zero-XP completion and unlocks extra words after the unit',async({page})=>{
+  await page.goto('/unit2.html');
+  const key=progressKey(2);
+  const legacy=await page.evaluate(({key})=>{
+    const record={current:0,unlocked:1,completed:{0:0},mistakes:{0:3},points:0,zh:false,tab:'vault'};
+    const raw=JSON.stringify(record);
+    localStorage.setItem(key,raw);
+    return raw;
+  },{key});
+  await page.reload();
+  await expect(page.locator('#vault-results b')).toHaveText('weak');
+  await expect(page.locator('#vault-results')).not.toContainText('honest');
+  await expect(page.locator('#vault-results')).not.toContainText('radio');
+  expect(await storage(page,key)).toBe(legacy);
+  await page.evaluate(({key})=>{
+    const data=JSON.parse(localStorage.getItem(key));
+    data.completed=Object.fromEntries(Array.from({length:17},(_,i)=>[i,0]));
+    localStorage.setItem(key,JSON.stringify(data));
+  },{key});
+  await page.reload();
+  await expect(page.locator('#vault-results .vword')).toHaveCount(48);
+  await expect(page.locator('#vault-results')).toContainText('radio');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
 
 test('Unit 1: replay word-building and protect earned XP',async({page})=>{
   await page.goto('/unit1.html');
@@ -356,4 +410,59 @@ test('a persistently full unit store permits browsing but not scoring or reset',
  await expect(reset).toBeVisible();
  expect(await storage(page,key)).toBe(before);
  expect(await storage(page,'wordquest_review_v1')).toBeNull();
+});
+
+test('Vault rereads progress in another tab without writing over XP or review',async({page,context})=>{
+  const second=await context.newPage();
+  await Promise.all([page.goto('/unit1.html'),second.goto('/unit1.html')]);
+  const vault=tab=>tab.locator('.wq-nav [data-view="vault"]');
+  const search=second.locator('#search'),cards=second.locator('#vault-results');
+  await vault(second).click();
+  await search.fill('帆板');
+  await expect(cards).not.toContainText('windsurf');
+  await expect(cards.locator('[data-speak-word]')).toHaveCount(0);
+  await page.locator('[data-action="part"][data-n="2"]').click();
+  await page.locator('[data-action="part"][data-n="0"]').click();
+  await page.locator('[data-action="check"]').click();
+  await expect(page.locator('.mission-xp')).toContainText('+100');
+  const key=progressKey(1),review='wordquest_review_v1';
+  const savedReview=await storage(page,review);
+  const saved=JSON.parse(await storage(page,key));
+  expect(saved.score).toBe(100);
+  expect(saved.earned).toEqual({0:100});
+  expect(Object.keys(JSON.parse(savedReview).cards)).toEqual(['u1:m0']);
+  await second.locator('.wq-nav [data-view="map"]').click();
+  await expect(second.locator('.maptile[data-n="1"]')).toBeEnabled();
+  await vault(second).click();
+  await expect(search).toHaveValue('帆板');
+  await expect(cards.locator('[data-speak-word]')).toHaveAttribute('data-speak-word','windsurf');
+  await second.reload();
+  await expect(cards.locator('b')).toHaveText('windsurf');
+  const {view,...rest}=JSON.parse(await storage(second,key));
+  const {view:beforeView,...before}=saved;
+  expect(rest).toEqual(before);
+  expect(await storage(second,review)).toBe(savedReview);
+});
+
+test('Vault remains browsable when refused storage prevents an unlock',async({page})=>{
+  const key=progressKey(2);
+  await page.addInitScript(progress=>{
+    const native=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key===progress)throw new DOMException('Synthetic quota error','QuotaExceededError');
+      return native.call(this,key,value);
+    };
+  },key);
+  await page.goto('/unit2.html');
+  await page.locator('[data-action="choose"][data-n="0"]').click();
+  await expect(page.getByRole('alert')).toContainText('Could not save');
+  await expect(page.locator('.mission-xp')).toHaveCount(0);
+  await page.locator('.wq-nav [data-view="vault"]').click();
+  await expect(page.locator('#search')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Preferences not saved');
+  await page.locator('#search').fill('weak');
+  await expect(page.locator('#vault-results')).toContainText('Play a mission');
+  await expect(page.locator('#vault-results [data-speak-word]')).toHaveCount(0);
+  expect(await storage(page,key)).toBeNull();
+  expect(await storage(page,'wordquest_review_v1')).toBeNull();
 });

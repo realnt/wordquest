@@ -209,10 +209,34 @@ function map(){
   const groups=first?special.chapters.map(ch=>`<section aria-label="Chapter ${esc(ch.id)}"><h3 class="chapter-heading">${ch.icon} Chapter ${esc(ch.id)} · ${esc(ch.name)}</h3>${tiles(items.filter(([p])=>p.chapter===ch.id))}</section>`).join(''):tiles(items);
   return `<section class="panel pad"><div class="row"><h2 style="margin:0">Mission map · 闯关地图</h2><span class="pill">${completeCount()}/${puzzles.length}</span></div><p class="footnote">Solve missions in order. Finished missions can be replayed. / 按顺序通关，已完成的任务可以重玩。</p>${groups}<div class="divider"></div><button class="btn ghost" data-action="restart">Restart this unit / 重置本单元</button></section>`;
 }
-function vault(){const q=rt.query.trim().toLowerCase();const results=glossary.filter(([w,z])=>!q||`${w} ${z}`.toLowerCase().includes(q));return `<section class="panel pad"><div class="row"><h2 style="margin:0">Word Vault · Unit ${unit}</h2><span class="pill">${glossary.length} entries</span></div><p class="footnote">Textbook vocabulary, not all independent missions. Verified against the unit word list (${info.source}). Units use selected words in original scenarios, and some explanations contain related expansion words.</p><input type="search" class="search" id="search" placeholder="Search textbook words or Chinese meanings..." value="${esc(rt.query)}" aria-label="Search vocabulary"><div class="vaultgrid" id="vault-results">${results.map(([w,z])=>`<div class="vword"><div class="vault-pron-row"><b lang="en">${esc(w)}</b>${vaultSpeak(w)}</div><small lang="zh-CN">${esc(z)}</small></div>`).join('')||'<p>No matches.</p>'}</div></section>`}
+const vaultKey=value=>String(value).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+// Unit 1 uses two mission phrases for shorter textbook headwords.
+const vaultAliases=new Map([['windsurfing','windsurf'],['traffic light','traffic']]);
+function vaultEntries(){
+  const attempted=index=>Object.hasOwn(state.completed||{},index)&&
+    typeof state.completed[index]==='number'&&Number.isFinite(state.completed[index])&&state.completed[index]>=0;
+  if(puzzles.every((_,index)=>attempted(index)))return glossary;
+  const words=new Map();
+  puzzles.forEach((mission,index)=>{
+    const target=vaultKey(mission.word);
+    const key=first?(vaultAliases.get(target)??target):target;
+    words.set(key,(words.get(key)??true)&&attempted(index));
+  });
+  return glossary.filter(([word])=>words.get(vaultKey(word))===true);
+}
+function vaultCards(entries,query){
+  const q=vaultKey(query);
+  const matches=entries.filter(([word,meaning])=>!q||vaultKey(`${word} ${meaning}`).includes(q));
+  return matches.map(([word,meaning])=>`<div class="vword"><div class="vault-pron-row"><b lang="en">${esc(word)}</b>${vaultSpeak(word)}</div><small lang="zh-CN">${esc(meaning)}</small></div>`).join('')||
+    (entries.length?'<p>No matches among unlocked words. / 已解锁的词汇中没有匹配项。</p>':'<p>Play a mission to start unlocking words. / 完成关卡，开始解锁词汇。</p>');
+}
+function vault(){
+  const entries=vaultEntries(), locked=glossary.length-entries.length;
+  return `<section class="panel pad"><div class="row"><h2 style="margin:0">Word Vault · Unit ${unit}</h2><span class="pill">${entries.length} unlocked · ${glossary.length} entries</span></div><p class="footnote"><span lang="en">Mission words unlock after their missions. Extra words unlock after the unit.</span> <span lang="zh-CN">完成对应关卡可解锁词汇；完成本单元后可查看补充词汇。</span></p>${locked?`<p class="footnote">${locked} locked / ${locked} 个未解锁</p>`:''}<input type="search" class="search" id="search" placeholder="Search unlocked words or Chinese meanings..." value="${esc(rt.query)}" aria-label="Search unlocked vocabulary" aria-controls="vault-results"><div class="vaultgrid" id="vault-results" aria-live="polite">${vaultCards(entries,rt.query)}</div></section>`;
+}
 function results(){const missed=Object.keys(state.mistakes).map(Number).filter(x=>state.mistakes[x]>0);return `<section class="panel pad"><div class="success-banner"><div style="font-size:57px">🏆</div><div class="eyebrow">UNIT ${unit} COMPLETE</div><h2>You're a Word Explorer!</h2><p>${puzzles.length} missions completed. / 本单元 ${puzzles.length} 关完成。</p><div class="stats" style="justify-content:center"><div class="pill">⭐ ${state.points} XP</div><div class="pill">✓ ${completeCount()} solved</div><div class="pill">📖 ${glossary.length} textbook terms</div></div></div><div class="divider"></div><h3>Words to revisit · 值得复习</h3>${missed.length?`<div class="recap">${missed.map(n=>`<button class="btn ghost small" data-action="jump" data-n="${n}">${esc(puzzles[n].word)} ↺</button>`).join('')}</div>`:'<p class="footnote">No mistakes recorded. Try again with fewer clues!</p>'}<div class="actions">${missed.length?'<a class="btn alt" href="review.html?mode=mistakes&amp;auto=1">↺ Review my mistakes</a>':''}<a class="btn" href="index.html">Explore other units</a><button class="btn alt" data-action="view" data-view="map">Replay missions</button><button class="btn ghost" data-action="view" data-view="vault">Open vocabulary</button></div></section>`}
 function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;$.innerHTML=`<main class="container wq-page">${header()}${hero()}${saveWarning?'<p class="warn" role="alert">'+saveWarning+'</p>':''}<div class="main-grid"><div>${state.tab==='vault'?vault():state.tab==='map'?map():state.tab==='results'?results():play()}</div>${side()}</div>${window.WordQuestShell.footer()}</main>`;
- if(state.tab==='vault'){const input=$.querySelector('#search');input.addEventListener('input',()=>{rt.query=input.value;let results=glossary.filter(([w,z])=>`${w} ${z}`.toLowerCase().includes(rt.query.trim().toLowerCase()));$.querySelector('#vault-results').innerHTML=results.map(([w,z])=>`<div class="vword"><div class="vault-pron-row"><b lang="en">${esc(w)}</b>${vaultSpeak(w)}</div><small lang="zh-CN">${esc(z)}</small></div>`).join('')||'<p>No matches.</p>';});}
+ if(state.tab==='vault'){const input=$.querySelector('#search');input.addEventListener('input',()=>{rt.query=input.value;$.querySelector('#vault-results').innerHTML=vaultCards(vaultEntries(),rt.query);});}
 }
 function mark(revealed=false){
  const n=state.current;
