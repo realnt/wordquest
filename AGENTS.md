@@ -9,8 +9,10 @@
 
 ## Writer coordination
 
-- Check assignments, latest claim or handoff, linked PRs and current SHA. Treat both `writer: <agent>` and `agent:<agent>` as ownership signals. A branch prefix or shared GitHub login alone does not identify a session.
-- Claim a free issue with the existing `writer: <agent>` label and a comment `Claim · agent · branch · public run ID · scope · base SHA`. If no label exists use the comment alone. Use a distinct short run ID, never a private chat link. New branches follow `<agent>/<issue>-<slug>` for dot, chatgpt, codex, claude, gemini or human.
-- Re-read after claiming and before publishing. Stop on conflicting claims, another active run (even with the same label) or a changed head. Reconcile first and use expected-head checks. Labels cannot lock a branch.
+- One issue has at most one active writer across all branches. Other sessions may compare options read-only. Concurrent implementation requires separate approved issues, each with its own claim and branch.
+- For queue selection, use the [Ready issue label](docs/AI_COLLABORATION.md#tracking-work). A board column alone never authorizes work. Skip active claims, other assignments and existing PRs. Resume an existing claim only as its verified run or after a recorded handoff.
+- Check assignments, latest claim or handoff on the issue and linked PRs and current SHA. Treat both `writer: <agent>` and `agent:<agent>` as ownership signals. A branch prefix or shared GitHub login alone does not identify a session.
+- Claim a free issue with the existing `writer: <agent>` label and a comment `Claim · agent · branch · public run ID · scope · base SHA`. If no label exists use the comment alone. Use a distinct short run ID, never a private chat link. New branches follow `<agent>/<issue>-<slug>` for dot, chatgpt, codex, claude, gemini, antigravity or human.
+- Re-read after claiming and before each push. Stop on conflicting claims, another active run (even with the same label) or a changed head. Reconcile first and use expected-head checks. Never remove shared labels on conflict. Labels cannot lock a branch.
 - Reviewers leave claims untouched. Record reviewer role, run ID, SHA and verdict. Preserve the existing owner approval rules.
 - After verified delivery record outcome, SHA and remaining work. Recheck ownership and release only the matching label when the assignment ends. Preserve other labels and open criteria. For takeover require explicit handoff or owner direction, record both runs, branch, SHA, gaps and next action, then verify. Inactivity alone never transfers a task.
