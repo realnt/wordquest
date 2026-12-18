@@ -181,3 +181,48 @@ test('all complete opens review overview and links to a replay without starting 
  await expect(page.locator('.maptile').first()).toBeVisible();
  expect(await stored(page)).toEqual(saved);
 });
+
+for(const problem of ['corrupt','denied']){
+ test('Today zero-due '+problem+' unit data warns and links directly to unit selection',async({page})=>{
+   await seed(page,{1:problem==='corrupt'?'not JSON':progress(1,9),2:progress(2,1)},
+     {review:true,emptyToday:true,denyUnit1:problem==='denied'});
+   await page.goto('/review.html?mode=today&auto=1');
+   await expect(page.getByRole('heading',{name:/Nothing due today/})).toBeVisible();
+   const result=page.locator('.review-finish'),before=await stored(page);
+   const warning=result.getByRole('status');
+   await expect(warning).toContainText('Saved mission progress could not be verified');
+   await expect(warning.locator('[lang="zh-CN"]')).toHaveText('无法核对闯关存档。');
+   await expect(result.getByRole('link',{name:/Continue/})).toHaveCount(0);
+   const choose=result.getByRole('link',{name:/Choose a unit.*选择单元/});
+   await expect(choose).toHaveAttribute('href','index.html#cards');
+   await keyboardOpen(page,choose);
+   await expect(page).toHaveURL(/index\.html#cards$/);
+   await card(page,2).click();
+   await question(page,2);
+   await expect(option(page)).toBeEnabled();
+   expect(await stored(page)).toEqual(before);
+ });
+}
+
+test('a stale Today Continue re-reads progress and never opens the newly answered mission',async({page,context})=>{
+ await seed(page,{1:progress(1,9)},{review:true,emptyToday:true});
+ await page.goto('/review.html?mode=today&auto=1');
+ const link=page.getByRole('link',{name:/Continue · Unit 1 · Mission 10/});
+ await expect(link).toHaveAttribute('href','unit1.html?entry=next');
+ const another=await context.newPage();
+ await another.goto('/index.html');
+ const advanced=progress(1,10,'play');
+ await another.evaluate(({key,save})=>localStorage.setItem(key,save),
+   {key:unitKey(1),save:JSON.stringify(advanced)});
+ await another.close();
+ const before=await stored(page);
+ await expect(link).toBeVisible();
+ await keyboardOpen(page,link);
+ await question(page,11);
+ await expect(option(page)).toBeEnabled();
+ await expect(page.locator('.feedback')).toHaveCount(0);
+ expect(await stored(page)).toEqual(before);
+ await page.reload();
+ await question(page,11);
+ expect(await stored(page)).toEqual(before);
+});

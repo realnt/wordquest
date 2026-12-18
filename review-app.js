@@ -97,6 +97,11 @@
  function missionReturn(onlyReplay=false){
    const plan=shell.navigation?.();
    if(plan?.kind==='review')return '<a class="btn ghost" href="index.html#cards">Choose a unit to replay <span lang="zh-CN">选单元重玩</span></a>';
+   if(!onlyReplay&&plan?.kind==='choose'){
+     return '<div class="warn"><p role="status">Saved mission progress could not be verified. '+
+       '<span lang="zh-CN">无法核对闯关存档。</span></p>'+
+       '<a class="btn ghost" href="index.html#cards">Choose a unit <span lang="zh-CN">选择单元</span></a></div>';
+   }
    if(!onlyReplay&&plan?.kind==='mission'){
      const target=plan.next;
      return '<a class="btn ghost" href="'+shell.entryHref(target)+'">Continue · Unit '+target.unit+
