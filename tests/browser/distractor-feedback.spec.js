@@ -83,9 +83,9 @@ test('Authored diagnosis follows the actual choice on retry and Chinese-help swi
 });
 
 test('Unmapped choice and word-building missions retain existing generic feedback',async({page})=>{
- await seedMission(page,14,true);
- await expect(name(page)).toHaveText('The Pizza Box Trick');
- await keys(page,choose(page,'discuss'));
+ await seedMission(page,20,true);
+ await expect(name(page)).toHaveText('Grandma’s Words');
+ await keys(page,choose(page,'countless'));
  await expect(page.locator('.attempt-warning')).toContainText('Not quite. Try again or use a clue.');
  await expect(page.locator('.attempt-warning')).toContainText('答案还不对。');
  await expect(diagnosis(page)).toHaveCount(0);
@@ -104,7 +104,10 @@ const authoredBatch=[
  [4,"A Word Warehouse",["machine","board"]],
  [6,"The School Garden",["print","fail"]],
  [7,"The Better Robot",["print it","separate it"]],
- [8,"Club Weekend",["printing","windsurfing"]]
+ [8,"Club Weekend",["printing","windsurfing"]],
+ [14,"The Pizza Box Trick",["discuss","grow"]],
+ [16,"At Last, It Works!",["fail","give up"]],
+ [17,"Smiles and Nerves",["challenge","power"]]
 ];
 for(const [index,title,wrongOptions] of authoredBatch){
  test('Both authored diagnoses match their selected choices: '+title,async({page})=>{
