@@ -33,6 +33,8 @@ Storage is per origin and profile. Refresh, replay, review, deployment and unrel
 
 - Unit saves re-read the current record before changing only the affected fields. Updated unit tabs on the same origin serialize writes with Web Locks where supported (including the first-completion review seed); without Web Locks, the synchronous re-read protects against stale snapshots but does not guarantee simultaneous writes. Tabs already open on an older release must reload to participate. This is not cross-origin synchronization and does not change the review storage contract. Menus, language and navigation through previously unlocked missions still work in the current tab if preferences cannot be written; completion, XP, unlocks and reset require a successful save.
 
+- Home, unit cards and the Today-empty return use the same read-only next-mission selector. It picks the earliest unlocked unfinished mission, prioritizing the lowest numbered unit with progress. A verified all-complete save goes to the review overview; an inconsistent save allows manual unit selection without writing or guessing. The explicit unit entry keeps its current mission/view in browser history for refresh; an ordinary unit URL still restores its saved view.
+
 ## Progress and delayed recall
 
 - A newly completed original mission saves XP once, then seeds at most one review card. Practice mode changes neither saved XP nor historical mistakes; explicit reveal after three misses earns 0 Mission XP. Historical scores are not recalculated.

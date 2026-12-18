@@ -81,3 +81,10 @@
  .wq-nav{order:3;width:100%}
  .wq-header .speech-settings-host{order:4}
 }
+
+/* One primary learner entry; unit cards and the Today link stay separate. */
+.home-entry{margin-top:16px}
+.home-entry-action{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.home-entry-action .btn{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 6px;min-height:44px}
+.home-entry-target{font-weight:700;color:#345e6a}
+.home-entry .btn:focus-visible,.unitcard:focus-visible{outline:3px solid var(--wq-focus);outline-offset:3px}

@@ -94,6 +94,16 @@
    else stage='session';
    draw();window.scrollTo({top:0,behavior:'smooth'});
  }
+ function missionReturn(onlyReplay=false){
+   const plan=shell.navigation?.();
+   if(plan?.kind==='review')return '<a class="btn ghost" href="index.html#cards">Choose a unit to replay <span lang="zh-CN">选单元重玩</span></a>';
+   if(!onlyReplay&&plan?.kind==='mission'){
+     const target=plan.next;
+     return '<a class="btn ghost" href="'+shell.entryHref(target)+'">Continue · Unit '+target.unit+
+       ' · Mission '+(target.index+1)+' <span lang="zh-CN">继续闯关</span></a>';
+   }
+   return '';
+ }
  function overview(s){
    const stats=summaryStats(s);
    return `<section class="panel pad review-landing"><h2>Keep your discoveries alive</h2>`+
@@ -110,7 +120,7 @@
      `<div class="review-start-card"><h3>↺ Review my mistakes</h3>`+
      `<p>Retry completed missions that once had wrong answers. Your old XP never changes.</p>`+
      `<button class="btn alt" data-action="begin-mistakes">Review mistakes · `+
-     stats.mistakes+`</button></div></div>`+
+     stats.mistakes+`</button></div></div>`+missionReturn(true)+
      `<p class="sidefoot">Remembered means you recalled a word on a later day without a hint and FSRS estimates ≥ 7-day stability. It can change after mistakes.</p>`+
      `</section>`;
  }
@@ -129,6 +139,7 @@
      ` <span lang="zh-CN">`+detailZh+`</span></p>`+
      (completed?`<p class="footnote">Mission XP is unchanged. <span lang="zh-CN">关卡 XP 保持不变。</span></p>`:'')+
      `<div class="actions"><button class="btn" data-action="exit">Review overview</button>`+
+     (mode==='today'&&!completed?missionReturn():'')+
      `<a class="btn ghost" href="index.html">All units</a></div></section>`;
  }
  function current(s){

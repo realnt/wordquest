@@ -29,5 +29,48 @@
       '<span class="wq-footer-extra"> Learning content is original. Progress stays in this browser.</span>'+
       '</footer>';
   }
-  window.WordQuestShell=Object.freeze({header,footer});
+  // Read-only navigation contract shared by Home, unit entries and Today.
+  const unitKey=unit=>unit===1?'wordquest_g7u1_v1':'wordquest_g7u'+unit+'_semester_v1';
+  const unitCount=unit=>(unit===1?window.WordQuestUnit1?.missions:window.WORDQUEST_CONTENT?.missions?.[unit])?.length||0;
+  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  function unitNavigation(raw,unit,count){
+    const unavailable={kind:'unavailable',unit,count,done:null,started:false};
+    if(!Number.isInteger(unit)||unit<1||unit>6||!Number.isInteger(count)||count<1||raw===undefined)return unavailable;
+    const pick=(obj,key,fallback)=>obj[key]===undefined?fallback:obj[key];
+    try{
+      const save=raw===null?{}:JSON.parse(raw);
+      if(!record(save))return unavailable;
+      const unlocked=pick(save,unit===1?'maxUnlocked':'unlocked',0);
+      const current=pick(save,'current',0);
+      const done=pick(save,unit===1?'earned':'completed',{});
+      const misses=pick(save,unit===1?'misses':'mistakes',{});
+      const points=pick(save,unit===1?'score':'points',0);
+      if(!Number.isInteger(unlocked)||unlocked<0||unlocked>count||
+        !Number.isInteger(current)||current<0||current>=count||current>unlocked||
+        !Number.isFinite(points)||points<0||!record(done)||!record(misses))return unavailable;
+      const indexes=(rows,amount)=>Object.entries(rows).every(([index,value])=>
+        /^(0|[1-9]\d*)$/.test(index)&&Number(index)<count&&Number(index)<=unlocked&&amount(value)&&value>=0);
+      if(!indexes(done,Number.isFinite)||!indexes(misses,Number.isInteger))return unavailable;
+      const total=Object.keys(done).length;
+      const started=total>0||unlocked>0||Object.values(misses).some(n=>n>0);
+      if(total===count)return {kind:'complete',unit,count,done:total,started,unlocked};
+      for(let index=0;index<count&&index<=unlocked;index++){
+        if(!Object.hasOwn(done,index))return {kind:'mission',unit,index,count,done:total,started,unlocked};
+      }
+    }catch(_){/* Unreadable or inconsistent records are never rewritten here. */}
+    return unavailable;
+  }
+  function navigation(){
+    const units=Array.from({length:6},(_,i)=>{
+      const unit=i+1,count=unitCount(unit);
+      let raw;
+      try{raw=window.localStorage.getItem(unitKey(unit))}catch(_){}
+      return unitNavigation(raw,unit,count);
+    });
+    if(units.some(u=>u.kind==='unavailable'))return {kind:'choose',units};
+    const next=units.find(u=>u.kind==='mission'&&u.started)||units.find(u=>u.kind==='mission');
+    return next?{kind:'mission',next,continuing:units.some(u=>u.started),units}:{kind:'review',units};
+  }
+  const entryHref=target=>'unit'+target.unit+'.html?entry='+(target.kind==='complete'?'map':'next');
+  window.WordQuestShell=Object.freeze({header,footer,unitNavigation,navigation,entryHref});
 })();
