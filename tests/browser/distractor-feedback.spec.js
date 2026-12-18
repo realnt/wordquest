@@ -1,5 +1,8 @@
 const {test,expect}=require('@playwright/test');
 
+// Allow slow mobile browser startup without changing any individual state assertion.
+test.describe.configure({timeout:60_000});
+
 const unit='wordquest_g7u1_v1',review='wordquest_review_v1';
 const snapshot=page=>page.evaluate(([unit,review])=>[
  localStorage.getItem(unit),localStorage.getItem(review)
