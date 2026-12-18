@@ -322,3 +322,38 @@ test('rejected unit progress write leaves XP unchanged and allows a retry',async
  await expect(page.getByRole('alert')).toHaveCount(0);
  expect(JSON.parse(await storage(page,key)).points).toBe(100);
 });
+
+test('a persistently full unit store permits browsing but not scoring or reset',async({page})=>{
+ const key=progressKey(2);
+ const before=JSON.stringify({current:0,unlocked:1,completed:{0:100},mistakes:{},points:100,tab:'play',zh:false});
+ await page.addInitScript(({key,before})=>{
+  const native=Storage.prototype.setItem;
+  native.call(localStorage,key,before);
+  Storage.prototype.setItem=function(k,v){
+   if(k===key)throw new DOMException('Synthetic quota error','QuotaExceededError');
+   return native.call(this,k,v);
+  };
+ },{key,before});
+ await page.goto('/unit2.html');
+ await page.locator('.wq-nav [data-view="map"]').click();
+ const reset=page.locator('[data-action="restart"]');
+ await expect(reset).toBeVisible();
+ await expect(page.getByRole('alert')).toContainText('Preferences not saved');
+ await page.locator('.wq-nav [data-view="vault"]').click();
+ await expect(page.locator('#search')).toBeVisible();
+ await page.locator('.sidebar [data-action="zh"]').click();
+ await expect(page.locator('.sidebar [data-action="zh"]')).toContainText('中文辅助 ON');
+ await page.locator('.sidebar [data-action="jump"][data-n="1"]').click();
+ await expect(page.locator('.stage-title')).toContainText('MISSION 2');
+ await page.locator('[data-action="choose"][data-n="1"]').click();
+ await expect(page.getByRole('alert')).toContainText('Could not save');
+ await expect(page.locator('.mission-xp')).toHaveCount(0);
+ expect(await storage(page,key)).toBe(before);
+ await page.locator('.wq-nav [data-view="map"]').click();
+ page.once('dialog',d=>d.accept());
+ await reset.click();
+ await expect(page.getByRole('alert')).toContainText('Could not save');
+ await expect(reset).toBeVisible();
+ expect(await storage(page,key)).toBe(before);
+ expect(await storage(page,'wordquest_review_v1')).toBeNull();
+});

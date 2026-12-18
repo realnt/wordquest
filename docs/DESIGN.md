@@ -31,7 +31,7 @@ This entry describes the v1.6 implementation. The [Master Blueprint](Master_Blue
 
 Storage is per origin and profile. Refresh, replay, review, deployment and unrelated settings must not clear or reinterpret existing saves. Before changing reset behavior, define exactly which keys change and verify cancellation, confirmation, unaffected units, voice settings and review consistency. Never call `localStorage.clear()` for a scoped reset.
 
-- Unit saves re-read the current record before changing only the affected fields. Updated unit tabs on the same origin serialize writes with Web Locks where supported (including the first-completion review seed); without Web Locks, the synchronous re-read protects against stale snapshots but does not guarantee simultaneous writes. Tabs already open on an older release must reload to participate. This is not cross-origin synchronization and does not change the review storage contract.
+- Unit saves re-read the current record before changing only the affected fields. Updated unit tabs on the same origin serialize writes with Web Locks where supported (including the first-completion review seed); without Web Locks, the synchronous re-read protects against stale snapshots but does not guarantee simultaneous writes. Tabs already open on an older release must reload to participate. This is not cross-origin synchronization and does not change the review storage contract. Menus, language and navigation through previously unlocked missions still work in the current tab if preferences cannot be written; completion, XP, unlocks and reset require a successful save.
 
 ## Progress and delayed recall
 

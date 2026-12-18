@@ -37,6 +37,27 @@ function game(unit,saved){
   return {app,data,click,context,readKey:key=>JSON.parse(data.get(key)||'null')};
 }
 const KEY1='wordquest_g7u1_v1',KEY2='wordquest_g7u2_semester_v1';
+// Full storage must not lock the learner out of already saved material.
+{
+ const raw=JSON.stringify({current:0,unlocked:1,completed:{0:100},
+  mistakes:{},points:100,tab:'play',zh:false});
+ const g=game(2,{[KEY2]:raw});
+ g.context.localStorage.setItem=()=>{throw new Error('QuotaExceededError');};
+ g.click('view',{view:'map'});
+ assert.match(g.app.innerHTML,/Mission map · 闯关地图/);
+ g.click('view',{view:'vault'});
+ assert.match(g.app.innerHTML,/id="search"/);
+ g.click('zh');
+ assert.match(g.app.innerHTML,/中文辅助 ON/);
+ g.click('jump',{n:'1'});
+ assert.match(g.app.innerHTML,/MISSION 2/);
+ assert.match(g.app.innerHTML,/Preferences not saved/);
+ g.click('view',{view:'map'});
+ g.click('restart');
+ assert.match(g.app.innerHTML,/Mission map · 闯关地图/);
+ assert.match(g.app.innerHTML,/Could not save/);
+ assert.equal(g.data.get(KEY2),raw,'A refused reset may not erase or rewrite progress');
+}
 // Separate tabs over the same browser store; no Web Locks in the VM.
 for(const unit of [1,2]){
  const first=unit===1,key=first?KEY1:KEY2;

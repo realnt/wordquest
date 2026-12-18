@@ -87,6 +87,13 @@ function store(...fields){
  localStorage.setItem(KEY,JSON.stringify(next));
  return true;
 }
+const preferenceActions=['view','jump','zh','next'];
+function storePreferences(...fields){
+ if(activeSave){
+   try{store(...fields);return}catch(_e){/* Preferences are optional. */}
+ }
+ saveWarning='Preferences not saved. You can keep browsing in this tab. / 设置未保存，仍可在本标签页浏览。';
+}
 function progressReduced(fresh){
  return fresh.unlocked<state.unlocked||fresh.points<state.points||
   Object.keys(state.completed).some(key=>fresh.completed[key]!==state.completed[key])||
@@ -105,11 +112,15 @@ function applyLatestProgress(fresh){
 function saveAction(button,perform,confirmedRecord){
  const action=button.dataset.action;
  const answerAction=['choose','check','reveal'].includes(action);
+ const preferenceOnly=preferenceActions.includes(action);
  const run=()=>{
    if(button.isConnected===false)return;
    let restoreState={...state},restoreAttempt=copyAttempt();
    try{
-     activeSave=readSave();
+     try{activeSave=readSave()}catch(error){
+       if(!preferenceOnly)throw error;
+       perform();return; // navigation only; durable state cannot be read
+     }
      // This tab keeps its place, but all persisted mutations start from
      // current shared progress, never its page-load snapshot.
      const oldMission=state.current;
@@ -137,6 +148,8 @@ function saveAction(button,perform,confirmedRecord){
  // browsers still re-read synchronously and never write a cached snapshot.
  if(locks?.request){
    locks.request('wordquest-unit-progress',{mode:'exclusive'},run).catch(()=>{
+     if(button.isConnected===false)return;
+     if(preferenceOnly){perform();return;}
      saveWarning='Could not access saved progress. Reload and try again. / 无法读取进度，请刷新重试。';
      draw();
    });
@@ -237,8 +250,8 @@ function wrong(){
  if(!rt.practice)store('mistakes');
  draw();
 }
-function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt={...rt,hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:false,revealedSolution:false,revealed:{}};store('current','tab');draw();window.scrollTo({top:0,behavior:'smooth'})}
-function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;store('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;store('zh');draw();break;case'translate':rt.revealed[b.dataset.id]=!rt.revealed[b.dataset.id];draw();break;case'hint':rt.hint=Math.min(2,rt.hint+1);draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
+function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt={...rt,hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:false,revealedSolution:false,revealed:{}};storePreferences('current','tab');draw();window.scrollTo({top:0,behavior:'smooth'})}
+function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':rt.revealed[b.dataset.id]=!rt.revealed[b.dataset.id];draw();break;case'hint':rt.hint=Math.min(2,rt.hint+1);draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
  if(!rt.selected.length){
    rt.feedback='empty';
    $.querySelector('.attempt-warning')?.remove();
@@ -250,7 +263,7 @@ function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Numb
  const parts=rt.selected.map(i=>p.parts[i]);
  const valid=p.answerParts?JSON.stringify(parts)===JSON.stringify(p.answerParts):
  parts.join('').replace(/\s+/g,'').toLowerCase()===p.word.replace(/\s+/g,'').toLowerCase();
- if(valid)mark();else wrong();break;}case'reveal':if(!rt.answer&&rt.tries>=3)mark(true);break;case'next':if(state.current>=puzzles.length-1){state.tab='results';store('tab');draw();window.scrollTo({top:0,behavior:'smooth'})}else go(state.current+1);break;case'replay':if(state.completed[state.current]!==undefined){
+ if(valid)mark();else wrong();break;}case'reveal':if(!rt.answer&&rt.tries>=3)mark(true);break;case'next':if(state.current>=puzzles.length-1){state.tab='results';storePreferences('tab');draw();window.scrollTo({top:0,behavior:'smooth'})}else go(state.current+1);break;case'replay':if(state.completed[state.current]!==undefined){
  rt={...rt,hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:true,revealedSolution:false,revealed:{}};
  draw();
 }break;case'restart':state=defaults();rt=freshAttempt();store(...Object.keys(state));draw();break;}}
@@ -259,7 +272,7 @@ $.addEventListener('click',ev=>{
  if(!button)return;
  const action=button.dataset.action;
  const answerAction=['choose','check','reveal'].includes(action);
- const saves=['view','jump','zh','next','restart'].includes(action)||
+ const saves=preferenceActions.includes(action)||
   (answerAction&&!rt.practice&&(action!=='check'||rt.selected.length));
  if(action==='restart'){
    // Confirm during the click, not inside an asynchronous lock callback.
