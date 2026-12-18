@@ -22,6 +22,22 @@ function reachable(target,parts){
  }
  return search('',parts);
 }
+function validateDistractorFeedback(m,mode,context){
+ const feedback=m.distractorFeedback;
+ if(feedback===undefined)return;
+ assert.equal(mode,'choice',context+' distractor feedback requires a multiple-choice mission');
+ assert.ok(feedback&&typeof feedback==='object'&&!Array.isArray(feedback),
+   context+' distractor feedback must be keyed by option text');
+ const wrong=Array.from(m.options).filter((_,i)=>i!==m.answer).sort();
+ assert.deepEqual(Object.keys(feedback).sort(),wrong,
+   context+' diagnose every wrong option and never the correct answer');
+ for(const [option,copy] of Object.entries(feedback)){
+   for(const lang of ['en','zh']){
+     assert.ok(typeof copy?.[lang]==='string'&&copy[lang].trim(),
+       context+' missing '+lang+' diagnosis for '+option);
+   }
+ }
+}
 let checked=0,builds=0,choices=0;
 for(let unit=1;unit<=6;unit++){
  const puzzles=unit===1?special.missions:shared.missions[unit];
@@ -53,6 +69,7 @@ for(let unit=1;unit<=6;unit++){
      }else assert.ok(reachable(m.word,parts),context+' has no correct build path');
      builds++;
    }else assert.fail(context+' unknown mission mode: '+mode);
+   validateDistractorFeedback(m,mode,context);
    checked++;
  }
 }
@@ -62,6 +79,26 @@ assert.equal(special.missions.length,23);
 assert.equal(special.missionTranslations.length,23);
 assert.equal(special.originExtras.length,23);
 console.log('Content checks passed:',checked,'missions,',builds,'word builds,',choices,'choices.');
+
+// Stable authored missions must retain both diagnoses without showing the target or its Chinese gloss.
+const authoredUnit1=[
+ {number:4,word:'curious',answer:'curious',en:/\bcurious\b/i,zh:/好奇/},
+ {number:5,word:'magazine',answer:'magazine',en:/\bmagazines?\b/i,zh:/杂志/},
+ {number:7,word:'grow',answer:'grow',en:/\b(grow|grows|growing|grown|grew)\b/i,zh:/生长|栽种|种植/},
+ {number:8,word:'improve',answer:'improve it',en:/\bimprov(e|es|ed|ing|ement|ements)\b/i,zh:/改善|改进/},
+ {number:9,word:'camp',answer:'camping',en:/\b(camp|camps|camping|camped|campsite|campsites)\b/i,zh:/露营|营地/}
+];
+for(const {number,word,answer,en,zh} of authoredUnit1){
+ const mission=special.missions[number-1],context='Unit 1 mission '+number;
+ assert.equal(mission.word,word,context+' target changed');
+ assert.equal(mission.options[mission.answer],answer,context+' answer changed');
+ assert.ok(mission.distractorFeedback,context+' is missing authored diagnoses');
+ for(const note of Object.values(mission.distractorFeedback)){
+   assert.doesNotMatch(note.en,en,context+' diagnosis leaks the English answer');
+   assert.doesNotMatch(note.zh,zh,context+' diagnosis leaks the Chinese answer');
+ }
+}
+console.log('Distractor feedback checks passed: paired diagnoses for Unit 1 missions 4, 5, 7, 8 and 9.');
 
 /* v1.5.3: Chinese question and scene text must not contain the Chinese gloss of the answer for U2 M10 (preparation → 准备). */
 {
