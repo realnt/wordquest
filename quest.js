@@ -36,22 +36,29 @@ const audioIcon='🔊';
 const sentenceSpeak=text=>'<button type="button" class="speak-sentence" data-speak-sentence="'+esc(text)+'" aria-label="Listen to English" aria-pressed="false" title="Listen to English">'+audioIcon+'</button>';
 const vaultSpeak=w=>'<button type="button" class="speak-word" data-speak-word="'+esc(w)+'" aria-label="Hear pronunciation" aria-pressed="false" title="Hear pronunciation">'+audioIcon+'</button>';
 
-let state=defaults();
-let originalFirstState={};
-try{
- const v=JSON.parse(localStorage.getItem(KEY)||'null');
- if(v&&typeof v==='object'&&!Array.isArray(v)){
-   if(first){
-     originalFirstState=v;
-     state={...state,
-       current:v.current,unlocked:v.maxUnlocked,completed:v.earned||{},
-       mistakes:v.misses||{},points:v.score||0,zh:Boolean(v.zh),
-       tab:v.view==='result'?'results':v.view||'play'};
-   }else state={...state,...v};
+const validRecord=v=>v&&typeof v==='object'&&!Array.isArray(v);
+const progressFields=['unlocked','completed','mistakes','points'];
+const legacyFields={current:'current',unlocked:'maxUnlocked',completed:'earned',
+ mistakes:'misses',points:'score',zh:'zh',tab:'view'};
+function readSave(){
+ const raw=localStorage.getItem(KEY);
+ const record=raw===null?{}:JSON.parse(raw);
+ if(!validRecord(record))throw new Error('Invalid unit save');
+ const data=defaults();
+ for(const key of Object.keys(data)){
+   const stored=record[first?legacyFields[key]:key];
+   if(stored!==undefined)data[key]=stored;
  }
-}catch(e){}
-state.unlocked=Math.max(0,Math.min(puzzles.length,state.unlocked||0));
-state.current=Math.max(0,Math.min(puzzles.length-1,state.current||0));
+ if(!validRecord(data.completed)||!validRecord(data.mistakes)||
+    !Number.isFinite(data.points))throw new Error('Invalid unit progress');
+ data.zh=Boolean(data.zh);
+ if(first&&data.tab==='result')data.tab='results';
+ data.unlocked=Math.max(0,Math.min(puzzles.length,data.unlocked||0));
+ data.current=Math.max(0,Math.min(puzzles.length-1,data.current||0));
+ return {raw,record,data};
+}
+let state=defaults();
+try{state=readSave().data}catch(_e){/* Keep unreadable saves untouched. */}
 // Stable per-mission shuffle: hints and translation redraws never move options.
 function optionOrder(p,index){
  const indices=p.options.map((_,i)=>i);
@@ -63,20 +70,93 @@ function optionOrder(p,index){
  }
  return indices;
 }
-let rt={hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:false,revealedSolution:false,revealed:{},query:'',mode:'all'};
+const freshAttempt=()=>({hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],
+ answer:false,practice:false,revealedSolution:false,revealed:{},query:'',mode:'all'});
+let rt=freshAttempt();
 const $=document.getElementById('root');
-function store(){
- try{
-   if(first){
-     const legacy={...originalFirstState,
-       current:state.current,maxUnlocked:state.unlocked,earned:state.completed,
-       misses:state.mistakes,score:state.points,view:state.tab==='results'?'result':state.tab,
-       zh:state.zh};
-     localStorage.setItem(KEY,JSON.stringify(legacy));
-     originalFirstState=legacy;
-   }else localStorage.setItem(KEY,JSON.stringify(state));
-   return true;
- }catch(e){return false;}
+let activeSave=null,saveWarning='';
+function store(...fields){
+ const {raw,record,data}=activeSave;
+ const next={...record},desired={...data};
+ for(const key of fields)desired[key]=state[key];
+ for(const key of Object.keys(desired)){
+   next[first?legacyFields[key]:key]=first&&key==='tab'&&desired[key]==='results'?'result':desired[key];
+ }
+ // Also detect a non-cooperating write before replacing the record.
+ if(localStorage.getItem(KEY)!==raw)throw new Error('Unit save changed');
+ localStorage.setItem(KEY,JSON.stringify(next));
+ return true;
+}
+const preferenceActions=['view','jump','zh','next'];
+function storePreferences(...fields){
+ if(activeSave){
+   try{store(...fields);return}catch(_e){/* Preferences are optional. */}
+ }
+ saveWarning='Preferences not saved. You can keep browsing in this tab. / 设置未保存，仍可在本标签页浏览。';
+}
+function progressReduced(fresh){
+ return fresh.unlocked<state.unlocked||fresh.points<state.points||
+  Object.keys(state.completed).some(key=>fresh.completed[key]!==state.completed[key])||
+  Object.keys(state.mistakes).some(key=>(fresh.mistakes[key]||0)<state.mistakes[key]);
+}
+function applyLatestProgress(fresh){
+ const reset=progressReduced(fresh);
+ for(const field of progressFields)state[field]=fresh[field];
+ if(reset||state.current>state.unlocked){
+   state.current=Math.min(fresh.current,fresh.unlocked);
+   if(state.tab==='results')state.tab='play';
+   rt=freshAttempt();
+ }
+ return reset;
+}
+function saveAction(button,perform,confirmedRecord){
+ const action=button.dataset.action;
+ const answerAction=['choose','check','reveal'].includes(action);
+ const preferenceOnly=preferenceActions.includes(action);
+ const run=()=>{
+   if(button.isConnected===false)return;
+   let restoreState={...state},restoreAttempt=copyAttempt();
+   try{
+     try{activeSave=readSave()}catch(error){
+       if(!preferenceOnly)throw error;
+       perform();return; // navigation only; durable state cannot be read
+     }
+     // This tab keeps its place, but all persisted mutations start from
+     // current shared progress, never its page-load snapshot.
+     const oldMission=state.current;
+     const reset=applyLatestProgress(activeSave.data);
+     restoreState={...state,completed:{...state.completed},mistakes:{...state.mistakes}};
+     restoreAttempt=copyAttempt();
+     saveWarning='';
+     if(action==='restart'&&activeSave.raw!==confirmedRecord){
+       saveWarning='Progress changed. Check the latest progress before resetting. / 进度已变化，请核对后再重置。';
+       draw();return;
+     }
+     if(answerAction&&(reset||oldMission!==state.current||state.completed[state.current]!==undefined)){
+       draw();return;
+     }
+     perform();
+   }catch(_e){
+     state=restoreState;
+     rt=restoreAttempt;
+     saveWarning='Could not save. Try again. / 未保存，请重试。';
+     draw();
+   }finally{activeSave=null;}
+ };
+ const locks=window.navigator?.locks;
+ // Supported browsers serialize read/mutate/write across tabs. Older
+ // browsers still re-read synchronously and never write a cached snapshot.
+ if(locks?.request){
+   locks.request('wordquest-unit-progress',{mode:'exclusive'},run).catch(()=>{
+     if(button.isConnected===false)return;
+     if(preferenceOnly){perform();return;}
+     saveWarning='Could not access saved progress. Reload and try again. / 无法读取进度，请刷新重试。';
+     draw();
+   });
+ }else run();
+}
+function copyAttempt(){
+ return {...rt,selected:[...rt.selected],wrongChoices:[...rt.wrongChoices],revealed:{...rt.revealed}};
 }
 function completeCount(){return Object.keys(state.completed).length}
 function progress(){return Math.round(100*completeCount()/puzzles.length)}
@@ -131,7 +211,7 @@ function map(){
 }
 function vault(){const q=rt.query.trim().toLowerCase();const results=glossary.filter(([w,z])=>!q||`${w} ${z}`.toLowerCase().includes(q));return `<section class="panel pad"><div class="row"><h2 style="margin:0">Word Vault · Unit ${unit}</h2><span class="pill">${glossary.length} entries</span></div><p class="footnote">Textbook vocabulary, not all independent missions. Verified against the unit word list (${info.source}). Units use selected words in original scenarios, and some explanations contain related expansion words.</p><input type="search" class="search" id="search" placeholder="Search textbook words or Chinese meanings..." value="${esc(rt.query)}" aria-label="Search vocabulary"><div class="vaultgrid" id="vault-results">${results.map(([w,z])=>`<div class="vword"><div class="vault-pron-row"><b lang="en">${esc(w)}</b>${vaultSpeak(w)}</div><small lang="zh-CN">${esc(z)}</small></div>`).join('')||'<p>No matches.</p>'}</div></section>`}
 function results(){const missed=Object.keys(state.mistakes).map(Number).filter(x=>state.mistakes[x]>0);return `<section class="panel pad"><div class="success-banner"><div style="font-size:57px">🏆</div><div class="eyebrow">UNIT ${unit} COMPLETE</div><h2>You're a Word Explorer!</h2><p>${puzzles.length} missions completed. / 本单元 ${puzzles.length} 关完成。</p><div class="stats" style="justify-content:center"><div class="pill">⭐ ${state.points} XP</div><div class="pill">✓ ${completeCount()} solved</div><div class="pill">📖 ${glossary.length} textbook terms</div></div></div><div class="divider"></div><h3>Words to revisit · 值得复习</h3>${missed.length?`<div class="recap">${missed.map(n=>`<button class="btn ghost small" data-action="jump" data-n="${n}">${esc(puzzles[n].word)} ↺</button>`).join('')}</div>`:'<p class="footnote">No mistakes recorded. Try again with fewer clues!</p>'}<div class="actions">${missed.length?'<a class="btn alt" href="review.html?mode=mistakes&amp;auto=1">↺ Review my mistakes</a>':''}<a class="btn" href="index.html">Explore other units</a><button class="btn alt" data-action="view" data-view="map">Replay missions</button><button class="btn ghost" data-action="view" data-view="vault">Open vocabulary</button></div></section>`}
-function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;$.innerHTML=`<main class="container wq-page">${header()}${hero()}<div class="main-grid"><div>${state.tab==='vault'?vault():state.tab==='map'?map():state.tab==='results'?results():play()}</div>${side()}</div>${window.WordQuestShell.footer()}</main>`;
+function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;$.innerHTML=`<main class="container wq-page">${header()}${hero()}${saveWarning?'<p class="warn" role="alert">'+saveWarning+'</p>':''}<div class="main-grid"><div>${state.tab==='vault'?vault():state.tab==='map'?map():state.tab==='results'?results():play()}</div>${side()}</div>${window.WordQuestShell.footer()}</main>`;
  if(state.tab==='vault'){const input=$.querySelector('#search');input.addEventListener('input',()=>{rt.query=input.value;let results=glossary.filter(([w,z])=>`${w} ${z}`.toLowerCase().includes(rt.query.trim().toLowerCase()));$.querySelector('#vault-results').innerHTML=results.map(([w,z])=>`<div class="vword"><div class="vault-pron-row"><b lang="en">${esc(w)}</b>${vaultSpeak(w)}</div><small lang="zh-CN">${esc(z)}</small></div>`).join('')||'<p>No matches.</p>';});}
 }
 function mark(revealed=false){
@@ -147,7 +227,7 @@ function mark(revealed=false){
  rt.answer=true;
  rt.revealedSolution=Boolean(revealed);
  if(!rt.practice){
-   const saved=store();
+   const saved=firstCompletion&&store(...progressFields);
    // Only a NEW original completion seeds FSRS. Replay and revisits do not
    // create extra ratings or change original Mission XP / mistakes.
    if(saved&&firstCompletion&&window.WordQuestReviewMemory){
@@ -167,11 +247,11 @@ function wrong(){
  rt.tries++;
  if(!rt.practice)state.mistakes[state.current]=(state.mistakes[state.current]||0)+1;
  rt.selected=[];
- if(!rt.practice)store();
+ if(!rt.practice)store('mistakes');
  draw();
 }
-function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt={...rt,hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:false,revealedSolution:false,revealed:{}};store();draw();window.scrollTo({top:0,behavior:'smooth'})}
-$.addEventListener('click',ev=>{const b=ev.target.closest('[data-action]');if(!b)return;const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;store();draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;store();draw();break;case'translate':rt.revealed[b.dataset.id]=!rt.revealed[b.dataset.id];draw();break;case'hint':rt.hint=Math.min(2,rt.hint+1);draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
+function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt={...rt,hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:false,revealedSolution:false,revealed:{}};storePreferences('current','tab');draw();window.scrollTo({top:0,behavior:'smooth'})}
+function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':rt.revealed[b.dataset.id]=!rt.revealed[b.dataset.id];draw();break;case'hint':rt.hint=Math.min(2,rt.hint+1);draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
  if(!rt.selected.length){
    rt.feedback='empty';
    $.querySelector('.attempt-warning')?.remove();
@@ -183,9 +263,28 @@ $.addEventListener('click',ev=>{const b=ev.target.closest('[data-action]');if(!b
  const parts=rt.selected.map(i=>p.parts[i]);
  const valid=p.answerParts?JSON.stringify(parts)===JSON.stringify(p.answerParts):
  parts.join('').replace(/\s+/g,'').toLowerCase()===p.word.replace(/\s+/g,'').toLowerCase();
- if(valid)mark();else wrong();break;}case'reveal':if(!rt.answer&&rt.tries>=3)mark(true);break;case'next':if(state.current>=puzzles.length-1){state.tab='results';store();draw();window.scrollTo({top:0,behavior:'smooth'})}else go(state.current+1);break;case'replay':if(state.completed[state.current]!==undefined){
+ if(valid)mark();else wrong();break;}case'reveal':if(!rt.answer&&rt.tries>=3)mark(true);break;case'next':if(state.current>=puzzles.length-1){state.tab='results';storePreferences('tab');draw();window.scrollTo({top:0,behavior:'smooth'})}else go(state.current+1);break;case'replay':if(state.completed[state.current]!==undefined){
  rt={...rt,hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:true,revealedSolution:false,revealed:{}};
  draw();
-}break;case'restart':if(window.confirm('Clear progress for Unit '+unit+'? / 确定重置本单元进度？')){state=defaults();if(first)originalFirstState={};rt={hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:false,revealedSolution:false,revealed:{},query:'',mode:'all'};store();draw();}break;}});
+}break;case'restart':state=defaults();rt=freshAttempt();store(...Object.keys(state));draw();break;}}
+$.addEventListener('click',ev=>{
+ const button=ev.target.closest('[data-action]');
+ if(!button)return;
+ const action=button.dataset.action;
+ const answerAction=['choose','check','reveal'].includes(action);
+ const saves=preferenceActions.includes(action)||
+  (answerAction&&!rt.practice&&(action!=='check'||rt.selected.length));
+ if(action==='restart'){
+   // Confirm during the click, not inside an asynchronous lock callback.
+   let expected;
+   try{expected=localStorage.getItem(KEY)}catch(_e){
+     saveWarning='Could not access saved progress. Reload and try again. / 无法读取进度，请刷新重试。';
+     draw();return;
+   }
+   if(window.confirm('Clear progress for Unit '+unit+'? / 确定重置本单元进度？'))
+     saveAction(button,()=>handleClick(button),expected);
+ }else if(saves)saveAction(button,()=>handleClick(button));
+ else handleClick(button);
+});
 draw();
 })();
