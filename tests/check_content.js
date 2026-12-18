@@ -86,7 +86,10 @@ const authoredUnit1=[
  {number:5,word:'magazine',answer:'magazine',en:/\bmagazines?\b/i,zh:/杂志/},
  {number:7,word:'grow',answer:'grow',en:/\b(grow|grows|growing|grown|grew)\b/i,zh:/生长|栽种|种植/},
  {number:8,word:'improve',answer:'improve it',en:/\bimprov(e|es|ed|ing|ement|ements)\b/i,zh:/改善|改进/},
- {number:9,word:'camp',answer:'camping',en:/\b(camp|camps|camping|camped|campsite|campsites)\b/i,zh:/露营|营地/}
+ {number:9,word:'camp',answer:'camping',en:/\b(camp|camps|camping|camped|campsite|campsites)\b/i,zh:/露营|营地/},
+ {number:15,word:'separate',answer:'separate',en:/\bseparat(e|es|ed|ing|ion)\b/i,zh:/分开|隔开/},
+ {number:17,word:'succeed',answer:'succeed',en:/\b(succeed(s|ed|ing)?|success(ful(ly)?)?)\b/i,zh:/成功/},
+ {number:18,word:'feeling',answer:'feeling',en:/\bfeelings?\b/i,zh:/感受|情感|感觉/}
 ];
 for(const {number,word,answer,en,zh} of authoredUnit1){
  const mission=special.missions[number-1],context='Unit 1 mission '+number;
@@ -98,7 +101,7 @@ for(const {number,word,answer,en,zh} of authoredUnit1){
    assert.doesNotMatch(note.zh,zh,context+' diagnosis leaks the Chinese answer');
  }
 }
-console.log('Distractor feedback checks passed: paired diagnoses for Unit 1 missions 4, 5, 7, 8 and 9.');
+console.log('Distractor feedback checks passed: paired diagnoses for Unit 1 missions 4, 5, 7, 8, 9, 15, 17 and 18.');
 
 /* v1.5.3: Chinese question and scene text must not contain the Chinese gloss of the answer for U2 M10 (preparation → 准备). */
 {
