@@ -4,6 +4,7 @@ const unit='wordquest_g7u1_v1', review='wordquest_review_v1';
 const clue=page=>page.locator('[data-action="hint"]');
 const tap=(page,action,n)=>page.locator('[data-action="'+action+'"]'+
   (n===undefined?'':'[data-n="'+n+'"]')).click();
+const showChinese=page=>page.locator('.main-grid > div [data-action="zh"]').click();
 const snapshot=page=>page.evaluate(([unit,review])=>[
  localStorage.getItem(unit),localStorage.getItem(review)
 ],[unit,review]);
@@ -19,9 +20,9 @@ async function miss(page){
 }
 
 for(const [clues,points] of [[0,100],[1,80],[2,60]]){
- test('Clue cost is visible before use; '+clues+' clues still yield '+points+' XP',async({page})=>{
+ test('Clue cost is visible before use; '+clues+' clue(s) still yield '+points+' XP',async({page})=>{
    await page.goto('/unit1.html');
-   if(clues===2)await tap(page,'zh');
+   if(clues===2)await showChinese(page);
    const before=await snapshot(page);
    const button=clue(page);
    await expect(button).toHaveAccessibleName(/Give me a clue.*up to −20 XP/);
@@ -56,7 +57,7 @@ for(const [clues,points] of [[0,100],[1,80],[2,60]]){
 
 test('The next clue shows only the XP still at stake above the floor',async({page})=>{
  await page.goto('/unit1.html');
- await tap(page,'zh');
+ await showChinese(page);
  await tap(page,'hint');
  await miss(page);
  await miss(page);
@@ -86,7 +87,7 @@ test('Clue buttons do not show a scoring deduction after the third miss',async({
 
 test('Replay clues are free and leave the original XP and review unchanged',async({page})=>{
  await page.goto('/unit1.html');
- await tap(page,'zh');
+ await showChinese(page);
  await solve(page);
  const saved=await snapshot(page);
  await tap(page,'replay');
