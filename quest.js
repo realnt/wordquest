@@ -58,8 +58,32 @@ function readSave(){
  data.current=Math.max(0,Math.min(puzzles.length-1,data.current||0));
  return {raw,record,data};
 }
-let state=defaults();
-try{state=readSave().data}catch(_e){/* Keep unreadable saves untouched. */}
+let state=defaults(),openedSave;
+try{openedSave=readSave();state=openedSave.data}catch(_e){/* Keep unreadable saves untouched. */}
+const requestedEntry=window.location?.search?new URLSearchParams(window.location.search).get('entry'):null;
+const hasEntry=(requestedEntry==='next'||requestedEntry==='map')&&Boolean(window.WordQuestShell.unitNavigation);
+const entryTabs=['play','map','vault','results'];
+let entryUnavailable=false;
+if(hasEntry){
+ const target=window.WordQuestShell.unitNavigation(openedSave?.raw,unit,puzzles.length);
+ if(target.kind==='unavailable')entryUnavailable=true;
+ else{
+   const previous=window.history?.state?.wordQuestEntry;
+   if(previous?.unit===unit&&Number.isInteger(previous.index)&&previous.index>=0&&
+      previous.index<puzzles.length&&previous.index<=target.unlocked&&entryTabs.includes(previous.tab)){
+     // A refresh stays on the opened question or view, even before a save.
+     state.current=previous.index;state.tab=previous.tab;
+   }else if(requestedEntry==='map'||target.kind==='complete')state.tab='map';
+   else {state.current=target.index;state.tab='play';}
+ }
+}
+function rememberEntryView(){
+ if(!hasEntry||entryUnavailable||!window.history?.replaceState)return;
+ const prior=window.history.state, saved=prior?.wordQuestEntry;
+ if(saved?.unit===unit&&saved.index===state.current&&saved.tab===state.tab)return;
+ try{window.history.replaceState({...prior,wordQuestEntry:{unit,index:state.current,tab:state.tab}},'');}
+ catch(_){/* No persistent progress write for a navigation hint. */}
+}
 // Stable per-mission shuffle: hints and translation redraws never move options.
 function optionOrder(p,index){
  const indices=p.options.map((_,i)=>i);
@@ -258,7 +282,18 @@ function vault(){
   return `<section class="panel pad"><div class="row"><h2 style="margin:0">Word Vault · Unit ${unit}</h2><span class="pill">${entries.length} unlocked · ${glossary.length} entries</span></div><p class="footnote"><span lang="en">Mission words unlock after their missions. Extra words unlock after the unit.</span> <span lang="zh-CN">完成对应关卡可解锁词汇；完成本单元后可查看补充词汇。</span></p>${locked?`<p class="footnote">${locked} locked / ${locked} 个未解锁</p>`:''}<input type="search" class="search" id="search" placeholder="Search unlocked words or Chinese meanings..." value="${esc(rt.query)}" aria-label="Search unlocked vocabulary" aria-controls="vault-results"><div class="vaultgrid" id="vault-results" aria-live="polite">${vaultCards(entries,rt.query)}</div></section>`;
 }
 function results(){const missed=Object.keys(state.mistakes).map(Number).filter(x=>state.mistakes[x]>0);return `<section class="panel pad"><div class="success-banner"><div style="font-size:57px">🏆</div><div class="eyebrow">UNIT ${unit} COMPLETE</div><h2>You're a Word Explorer!</h2><p>${puzzles.length} missions completed. / 本单元 ${puzzles.length} 关完成。</p><div class="stats" style="justify-content:center"><div class="pill">⭐ ${state.points} XP</div><div class="pill">✓ ${completeCount()} solved</div><div class="pill">📖 ${glossary.length} textbook terms</div></div></div><div class="divider"></div><h3>Words to revisit · 值得复习</h3>${missed.length?`<div class="recap">${missed.map(n=>`<button class="btn ghost small" data-action="jump" data-n="${n}">${esc(puzzles[n].word)} ↺</button>`).join('')}</div>`:'<p class="footnote">No mistakes recorded. Try again with fewer clues!</p>'}<div class="actions">${missed.length?'<a class="btn alt" href="review.html?mode=mistakes&amp;auto=1">↺ Review my mistakes</a>':''}<a class="btn" href="index.html">Explore other units</a><button class="btn alt" data-action="view" data-view="map">Replay missions</button><button class="btn ghost" data-action="view" data-view="vault">Open vocabulary</button></div></section>`}
-function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;$.innerHTML=`<main class="container wq-page">${header()}${hero()}${saveWarning?'<p class="warn" role="alert">'+saveWarning+'</p>':''}<div class="main-grid"><div>${state.tab==='vault'?vault():state.tab==='map'?map():state.tab==='results'?results():play()}</div>${side()}</div>${window.WordQuestShell.footer()}</main>`;
+function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;
+ if(entryUnavailable){
+   $.innerHTML='<main class="container wq-page">'+window.WordQuestShell.header({home:true,unit})+
+     '<section class="panel pad" role="alert"><h2 id="entry-unavailable">Check saved progress · 核对存档</h2>'+
+     '<p>We could not verify which mission is unlocked. Your saved progress was not changed. '+
+     '<span lang="zh-CN">无法核对已解锁关卡，存档未被改动。</span></p>'+
+     '<a class="btn" href="index.html#cards">Choose a unit <span lang="zh-CN">选择单元</span></a></section>'+
+     window.WordQuestShell.footer()+'</main>';
+   return;
+ }
+ rememberEntryView();
+ $.innerHTML=`<main class="container wq-page">${header()}${hero()}${saveWarning?'<p class="warn" role="alert">'+saveWarning+'</p>':''}<div class="main-grid"><div>${state.tab==='vault'?vault():state.tab==='map'?map():state.tab==='results'?results():play()}</div>${side()}</div>${window.WordQuestShell.footer()}</main>`;
  if(state.tab==='vault'){const input=$.querySelector('#search');input.addEventListener('input',()=>{rt.query=input.value;$.querySelector('#vault-results').innerHTML=vaultCards(vaultEntries(),rt.query);});}
 }
 function mark(revealed=false){
@@ -334,4 +369,9 @@ $.addEventListener('click',ev=>{
  else handleClick(button);
 });
 draw();
+if(hasEntry){
+ const heading=$.querySelector(entryUnavailable?'#entry-unavailable':state.tab==='play'?'.mission-title':'.main-grid h2');
+ heading?.setAttribute('tabindex','-1');
+ heading?.focus({preventScroll:true});
+}
 })();
