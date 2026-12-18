@@ -18,20 +18,21 @@ The repository is **currently public**; code, issues and discussions may be visi
 ## Workflow
 
 1. Create or reuse an **Issue**. Scope one task, describe observed behavior, record acceptance criteria and link the baseline commit. Use the [canonical change-request form](Master_Blueprint.md#appendix-b--reusable-change-request-template) when helpful.
-2. Assign **one writer per issue** (ChatGPT, Claude or a human); record that assignment in the Issue. Prefer `chatgpt/...` or `claude/...` branch prefixes for new tasks. The assigned writer opens a feature branch and PR; neither assistant edits `main` directly.
+2. Follow [writer coordination](../AGENTS.md#writer-coordination) for claims, branches and handoffs. The assigned writer opens a scoped PR. Do not edit `main` directly.
 3. Assign the **other assistant as an independent reviewer**. An assistant never approves its own work. The reviewer reads the current source files, Issue, PR and tests, identifies specific problems and challenges assumptions.
 4. Hand off **through GitHub when the assistant has authorized access**. The writer and reviewer post on the Issue or PR directly **when their connected tools permit it**. The owner starts the next assistant with the Issue or PR link. Reviews include exact paths/sections, the reviewed commit SHA, test evidence, missing evidence and a GO/NO-GO decision. If direct access or commenting is unavailable, the owner transfers the review to GitHub. Never assume another chat has seen a message.
-5. The assigned writer handles the review in the same PR branch; the reviewer checks the updated diff. If both assistants need to implement alternatives, use **separate branches** and explicitly reconcile them.
+5. The assigned writer handles feedback on the same PR branch. The reviewer checks the updated diff. Compare alternatives read-only on this issue. For parallel implementation, first scope separate approved issues with independent claims and branches.
 6. Only the **owner** approves a merge. Run CI, merge after approval, then validate external deployments separately.
 
-**Single-writer rule:** Only one active writer owns a branch at any given time. Before editing, confirm the branch head and current `main`; update a stale branch before making further changes, then record the reviewed commit. For a handover, the owner records the **new writer, previous writer and branch-head SHA** in the Issue or PR. The previous writer stops pushing; the new writer verifies that SHA before making changes. Separate branches are required for simultaneous alternatives.
+**One writer per issue.** Follow [writer coordination](../AGENTS.md#writer-coordination) across all branches. Check the branch head and current `main` before editing. Update a stale branch first and review the resulting SHA. At handoff the outgoing run stops pushing. The incoming run verifies the recorded head and ownership before writing.
 
 ## Tracking work
 
 - **Milestones** group Issues by release (e.g. `v1.5.3`). Every planned Issue belongs to one; unscheduled Issues have none.
-- **Labels:** `writer: claude` or `writer: chatgpt` records the assigned writer (step 2); `risk: high`, `risk: medium` or `risk: low` records the review level below. Assistants keep these up to date on Issues and PRs they work on.
+- **Queue eligibility:** The `Ready` issue label marks approved, scoped work with acceptance criteria, a failure case and planned checks. No writer is required at this stage. Select only unblocked open issues with dependencies satisfied, no active claim or open PR and no assignment to another writer. An assignment to this agent still requires a claim. If ownership is unclear, pause and verify.
+- **Ownership:** Keep existing writer labels and check the latest claim or handoff for the run ID. A lingering Ready label cannot override ownership. A same-label session with a different run ID cannot take over. Preserve `risk: high`, `risk: medium` and `risk: low` for review depth.
 - **Board:** the existing [Word Quest project board](https://github.com/users/realnt/projects/2) belongs to the owner's GitHub account and is linked to this repository. It is a **view** over these Issues and PRs, not a second backlog: don't create another board, and don't track work that exists only on the board.
-- **Board columns:** Backlog → Ready (scoped, writer assigned) → In progress (branch exists) → In review (PR open for review) → Done.
+- **Board columns:** Backlog → Ready (scoped and approved) → In progress (claimed) → In review (PR open for review) → Done.
 - **Who moves cards:** the owner moves cards to Ready, In progress and In review. **If the board's workflows are enabled**, closed Issues and merged PRs move to Done automatically; otherwise the owner moves them. Assistants may not be able to edit the board.
 - **Which record wins:** the Issue or PR state, its labels and milestone are authoritative. A card's column is never more authoritative than the item's actual state. If they disagree, trust the Issue/PR and tell the owner.
 
