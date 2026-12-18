@@ -103,8 +103,8 @@ test('Unmapped choice and word-building missions retain existing generic feedbac
 const authoredBatch=[
  [4,"A Word Warehouse",["machine","board"]],
  [6,"The School Garden",["print","fail"]],
- [7,"The Better Robot",["print it","separate it"]],
- [8,"Club Weekend",["printing","windsurfing"]],
+ [7,"Robot Test",["copy it","replace it"]],
+ [8,"Club Weekend",["hiking","cycling"]],
  [14,"The Pizza Box Trick",["discuss","grow"]],
  [16,"At Last, It Works!",["fail","give up"]],
  [17,"Smiles and Nerves",["challenge","power"]]
@@ -128,5 +128,15 @@ for(const [index,title,wrongOptions] of authoredBatch){
    expect(saved.misses[index]).toBe(2);
    expect(saved.score).toBe(index*100);
    expect(memory).toBeNull();
+ });
+}
+
+for(const [index,title,wrong,correct] of [[7,'Robot Test',['copy it','replace it'],'improve it'],[8,'Club Weekend',['hiking','cycling'],'camping']]){
+ test('Context revision preserves correct answer and score: '+title,async({page})=>{
+   await seedMission(page,index,false);
+   for(const word of wrong) await keys(page,choose(page,word));
+   await keys(page,choose(page,correct));
+   await expect(page.locator('.mission-xp')).toContainText('+50 Mission XP');
+   await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).earned[index]).toBe(50);
  });
 }
