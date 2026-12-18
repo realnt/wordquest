@@ -80,15 +80,25 @@ assert.equal(special.missionTranslations.length,23);
 assert.equal(special.originExtras.length,23);
 console.log('Content checks passed:',checked,'missions,',builds,'word builds,',choices,'choices.');
 
-// Keep the first authored example covered without requiring feedback on unreviewed missions.
-const feedbackPilot=special.missions[3];
-assert.equal(feedbackPilot.word,'curious');
-assert.ok(feedbackPilot.distractorFeedback,'Unit 1 mission 4 is missing its authored diagnoses');
-for(const {en,zh} of Object.values(feedbackPilot.distractorFeedback)){
- assert.doesNotMatch(en,/\bcurious\b/i,'Unit 1 mission 4 diagnosis leaks the English answer');
- assert.doesNotMatch(zh,/好奇/,'Unit 1 mission 4 diagnosis leaks the Chinese answer');
+// Stable authored missions must retain both diagnoses without showing the target or its Chinese gloss.
+const authoredUnit1=[
+ {number:4,word:'curious',answer:'curious',en:/\bcurious\b/i,zh:/好奇/},
+ {number:5,word:'magazine',answer:'magazine',en:/\bmagazines?\b/i,zh:/杂志/},
+ {number:7,word:'grow',answer:'grow',en:/\b(grow|grows|growing|grown|grew)\b/i,zh:/生长|栽种|种植/},
+ {number:8,word:'improve',answer:'improve it',en:/\bimprov(e|es|ed|ing|ement|ements)\b/i,zh:/改善|改进/},
+ {number:9,word:'camp',answer:'camping',en:/\b(camp|camps|camping|camped|campsite|campsites)\b/i,zh:/露营|营地/}
+];
+for(const {number,word,answer,en,zh} of authoredUnit1){
+ const mission=special.missions[number-1],context='Unit 1 mission '+number;
+ assert.equal(mission.word,word,context+' target changed');
+ assert.equal(mission.options[mission.answer],answer,context+' answer changed');
+ assert.ok(mission.distractorFeedback,context+' is missing authored diagnoses');
+ for(const note of Object.values(mission.distractorFeedback)){
+   assert.doesNotMatch(note.en,en,context+' diagnosis leaks the English answer');
+   assert.doesNotMatch(note.zh,zh,context+' diagnosis leaks the Chinese answer');
+ }
 }
-console.log('Distractor feedback checks passed: keyed bilingual diagnoses for Unit 1 mission 4.');
+console.log('Distractor feedback checks passed: paired diagnoses for Unit 1 missions 4, 5, 7, 8 and 9.');
 
 /* v1.5.3: Chinese question and scene text must not contain the Chinese gloss of the answer for U2 M10 (preparation → 准备). */
 {

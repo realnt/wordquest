@@ -83,9 +83,9 @@ test('Authored diagnosis follows the actual choice on retry and Chinese-help swi
 });
 
 test('Unmapped choice and word-building missions retain existing generic feedback',async({page})=>{
- await seedMission(page,4,true);
- await expect(name(page)).toHaveText('A Word Warehouse');
- await keys(page,choose(page,'machine'));
+ await seedMission(page,14,true);
+ await expect(name(page)).toHaveText('The Pizza Box Trick');
+ await keys(page,choose(page,'discuss'));
  await expect(page.locator('.attempt-warning')).toContainText('Not quite. Try again or use a clue.');
  await expect(page.locator('.attempt-warning')).toContainText('答案还不对。');
  await expect(diagnosis(page)).toHaveCount(0);
@@ -98,3 +98,32 @@ test('Unmapped choice and word-building missions retain existing generic feedbac
  await expect(page.locator('.attempt-warning')).toContainText('Not quite. Try again or use a clue.');
  await expect(diagnosis(page)).toHaveCount(0);
 });
+
+// Use real displayed choices rather than option letters, which are shuffled.
+const authoredBatch=[
+ [4,"A Word Warehouse",["machine","board"]],
+ [6,"The School Garden",["print","fail"]],
+ [7,"The Better Robot",["print it","separate it"]],
+ [8,"Club Weekend",["printing","windsurfing"]]
+];
+for(const [index,title,wrongOptions] of authoredBatch){
+ test('Both authored diagnoses match their selected choices: '+title,async({page})=>{
+   await seedMission(page,index,true);
+   await expect(name(page)).toHaveText(title);
+   const expected=await page.evaluate(i=>window.WordQuestUnit1.missions[i].distractorFeedback,index);
+   for(const [i,word] of wrongOptions.entries()){
+     const option=choose(page,word);
+     await keys(page,option,i===0?'Enter':'Space');
+     const feedback=diagnosis(page);
+     await expect(feedback).toHaveCount(1);
+     await expect(feedback.locator('[lang="en"]')).toHaveText(expected[word].en);
+     await expect(feedback.locator('[lang="zh-CN"]')).toHaveText(expected[word].zh);
+     await expect(option).toBeDisabled();
+   }
+   const [game,memory]=await snapshot(page),saved=JSON.parse(game);
+   expect(saved.earned[index]).toBeUndefined();
+   expect(saved.misses[index]).toBe(2);
+   expect(saved.score).toBe(index*100);
+   expect(memory).toBeNull();
+ });
+}
