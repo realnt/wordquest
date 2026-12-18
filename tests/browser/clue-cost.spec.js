@@ -4,10 +4,25 @@ const unit='wordquest_g7u1_v1', review='wordquest_review_v1';
 const clue=page=>page.locator('[data-action="hint"]');
 const tap=(page,action,n)=>page.locator('[data-action="'+action+'"]'+
   (n===undefined?'':'[data-n="'+n+'"]')).click();
-const showChinese=page=>page.locator('.main-grid > div [data-action="zh"]').click();
 const snapshot=page=>page.evaluate(([unit,review])=>[
  localStorage.getItem(unit),localStorage.getItem(review)
 ],[unit,review]);
+async function showChinese(page){
+ const toggle=page.locator('.main-grid > div [data-action="zh"]');
+ await toggle.click();
+ await expect(toggle).toHaveText('中文辅助 ON');
+ await expect.poll(async()=>JSON.parse((await snapshot(page))[0])?.zh).toBe(true);
+}
+async function expectMissionAward(page,points){
+ await expect(page.locator('.mission-xp')).toContainText('+'+points+' Mission XP');
+ await expect.poll(async()=>{
+   const [game,memory]=await snapshot(page);
+   return {
+     points:JSON.parse(game)?.earned?.[0],
+     initialReviews:JSON.parse(memory)?.cards?.['u1:m0']?.reviewCount
+   };
+ }).toEqual({points,initialReviews:0});
+}
 async function solve(page){
  await tap(page,'part',2);
  await tap(page,'part',0);
@@ -45,7 +60,7 @@ for(const [clues,points] of [[0,100],[1,80],[2,60]]){
    }
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    await solve(page);
-   await expect(page.locator('.mission-xp')).toContainText('+'+points+' Mission XP');
+   await expectMissionAward(page,points);
    await expect(button).toHaveCount(0);
    const [game,memory]=await snapshot(page);
    expect(JSON.parse(game).earned).toEqual({0:points});
@@ -80,6 +95,7 @@ test('Clue buttons do not show a scoring deduction after the third miss',async({
  await tap(page,'hint');
  await expect(clue(page)).not.toContainText('XP');
  await tap(page,'reveal');
+ await expect(page.locator('.feedback')).toContainText('Solution unlocked');
  const [game]=await snapshot(page);
  expect(JSON.parse(game).earned).toEqual({0:0});
  await expect(page.locator('.mission-xp')).toHaveCount(0);
@@ -89,6 +105,7 @@ test('Replay clues are free and leave the original XP and review unchanged',asyn
  await page.goto('/unit1.html');
  await showChinese(page);
  await solve(page);
+ await expectMissionAward(page,100);
  const saved=await snapshot(page);
  await tap(page,'replay');
  const button=clue(page);
