@@ -52,6 +52,56 @@ test('Vault search excludes both terms and translations of locked missions',asyn
   expect(JSON.parse(await storage(page,progressKey(1))).score).toBe(100);
 });
 
+test('Unit 1 Vault finds camp by its curated inflection only after Mission 9',async({page})=>{
+  const key=progressKey(1),reviewKey='wordquest_review_v1';
+  const saved=()=>Promise.all([storage(page,key),storage(page,reviewKey)]);
+  const seed={
+    current:8,maxUnlocked:8,earned:Object.fromEntries(Array.from({length:8},(_,i)=>[i,100])),
+    misses:{},score:800,zh:false,view:'vault'
+  };
+  await page.goto('/unit1.html');
+  await page.evaluate(([k,data])=>localStorage.setItem(k,JSON.stringify(data)),[key,seed]);
+  await page.reload();
+
+  const results=page.locator('#vault-results'),search=page.locator('#search');
+  const cards=results.locator('.vword'),voice=results.locator('[data-speak-word]');
+  const queries=['camp','camping','露营'];
+  const before=await saved();
+  await expect(cards).toHaveCount(7);
+  await expect(page.locator('.progress-row')).toContainText('8 / 23 missions finished');
+  await expect(page.locator('.pill',{hasText:'7 unlocked · 43 entries'})).toBeVisible();
+  for(const query of queries){
+    await search.fill(query);
+    await expect(cards).toHaveCount(0);
+    await expect(voice).toHaveCount(0);
+  }
+  expect(await saved()).toEqual(before);
+
+  await page.locator('.wq-nav [data-view="play"]').click();
+  await expect(page.locator('.stage-title .eyebrow')).toHaveText('MISSION 9 / 23');
+  await page.locator('[data-action="choose"][data-n="1"]').click();
+  await expect(page.locator('.mission-xp')).toContainText('+100');
+  await page.locator('.wq-nav [data-view="vault"]').click();
+  await search.fill('');
+  await expect(cards).toHaveCount(8);
+  await expect(page.locator('.progress-row')).toContainText('9 / 23 missions finished');
+  await expect(page.locator('.pill',{hasText:'8 unlocked · 43 entries'})).toBeVisible();
+  const after=await saved();
+  expect(after[1]).toBeTruthy();
+  for(const query of queries){
+    await search.fill(query);
+    await expect(cards).toHaveCount(1);
+    await expect(cards.locator('b')).toHaveText('camp');
+    await expect(cards.locator('small')).toHaveText('露营；营地');
+    await expect(voice).toHaveCount(1);
+    await expect(voice).toHaveAttribute('data-speak-word','camp');
+  }
+  await page.reload();
+  await search.fill('camping');
+  await expect(cards.locator('b')).toHaveText('camp');
+  expect(await saved()).toEqual(after);
+});
+
 test('Vault respects legacy zero-XP completion and unlocks extra words after the unit',async({page})=>{
   await page.goto('/unit2.html');
   const key=progressKey(2);
