@@ -271,9 +271,11 @@ function vaultEntries(){
   });
   return glossary.filter(([word])=>words.get(vaultKey(word))===true);
 }
+// Search only: aliases can match an existing unlocked Unit 1 card, never unlock it.
+const vaultSearchAliases=new Map([['camping','camp']]);
 function vaultCards(entries,query){
-  const q=vaultKey(query);
-  const matches=entries.filter(([word,meaning])=>!q||vaultKey(`${word} ${meaning}`).includes(q));
+  const q=vaultKey(query),alias=first?vaultSearchAliases.get(q):undefined;
+  const matches=entries.filter(([word,meaning])=>!q||vaultKey(`${word} ${meaning}`).includes(q)||vaultKey(word)===alias);
   return matches.map(([word,meaning])=>`<div class="vword"><div class="vault-pron-row"><b lang="en">${esc(word)}</b>${vaultSpeak(word)}</div><small lang="zh-CN">${esc(meaning)}</small></div>`).join('')||
     (entries.length?'<p>No matches among unlocked words. / 已解锁的词汇中没有匹配项。</p>':'<p>Play a mission to start unlocking words. / 完成关卡，开始解锁词汇。</p>');
 }
