@@ -49,3 +49,9 @@
   background:#eaf8f2;color:#225b51;
   font-size:13px;line-height:1.55;font-weight:650;
 }
+
+/* Keep lengthy result notes available without delaying the next mission. */
+.solution-details{margin-top:14px}
+.solution-details summary{cursor:pointer;min-height:44px;padding:11px 0;color:#176f69;font-weight:750;line-height:1.4}
+.solution-details summary:focus-visible{outline:3px solid #6bb9a5;outline-offset:2px;border-radius:3px}
+.solution-details .label{margin-top:10px}
