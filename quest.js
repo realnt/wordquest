@@ -188,7 +188,7 @@ function progress(){return Math.round(100*completeCount()/puzzles.length)}
 function wordText(en,zh,id){
  const visible=state.zh||rt.revealed[id];
  const english=`<div class="spoken-english"><div class="en" lang="en">${esc(en)}</div>${sentenceSpeak(en)}</div>`;
- return english+(zh?(visible?`<div class="cn" lang="zh-CN">${esc(zh)}</div>`:
+ return english+(zh?(visible?`<div class="cn" lang="zh-CN" data-solution-translation="${esc(id)}">${esc(zh)}</div>`:
    `<button class="tr" data-action="translate" data-id="${esc(id)}">译 · 查看中文</button>`):'');
 }
 function header(){return window.WordQuestShell.header({unit,active:state.tab,chinese:first&&state.zh})}
@@ -231,12 +231,18 @@ function xpBreakdown(){
    (state.zh?`<br><span lang="zh-CN">答错 ${rt.tries} 次，使用 ${rt.hint} 次提示${minimum?'，保底 '+missionXP.minimum+' XP':''}</span>`:'')+
    '</p>';
 }
-function solved(p){return `<div class="feedback" role="status"><h3>${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${xpBreakdown()}${rt.practice?'<p class="practice-note">Practice only — original XP and mission progress are unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">No XP this time. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">本次不加经验值。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p><div class="label" style="margin-top:15px">Explanation · 答题解释</div>${wordText(p.explain,p.explainZh,'exp')}<div class="storynote"><div class="note-title">✧ ${esc(p.tag.toUpperCase())} · HOW IT WORKS</div>${wordText(p.connection,p.connectionZh,'connection')}</div>
+function solved(p){
+ const actions=`<div class="actions"><button class="btn" data-action="next">${state.current===puzzles.length-1?'See my results':'Next mission →'}</button><button class="btn ghost" data-action="replay">Replay</button></div>`;
+ return `<div class="feedback"><div role="status"><h3 tabindex="-1">${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${xpBreakdown()}${rt.practice?'<p class="practice-note">Practice only — original XP and mission progress are unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">No XP this time. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">本次不加经验值。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p></div>
+ ${actions}
+ <details class="solution-details"><summary>Full explanation${state.zh?' · 完整解析':''}</summary>
+ <div class="label">Explanation · 答题解释</div>${wordText(p.explain,p.explainZh,'exp')}<div class="storynote"><div class="note-title">✧ ${esc(p.tag.toUpperCase())} · HOW IT WORKS</div>${wordText(p.connection,p.connectionZh,'connection')}</div>
  ${first&&p.formation?`<div class="storynote"><div class="note-title">◈ Word Formation</div>${wordText(p.formation,p.formationZh,'formation')}</div>`:''}
  ${first&&p.grammar?`<div class="storynote"><div class="note-title">▣ Grammar in Context</div>${wordText(p.grammar,p.grammarZh,'grammar')}</div>`:''}
  ${first&&p.history?`<div class="storynote word-history"><div class="note-title">✧ Word Discovery · ${esc(p.tag)}</div>
  ${wordText(p.history,p.historyZh,'history')}
- ${p.url&&/^https:\/\/www\.etymonline\.com\//.test(p.url)?`<p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Check on Etymonline ↗</a></p>`:''}</div>`:''}<div class="actions"><button class="btn" data-action="next">${state.current===puzzles.length-1?'See my results':'Next mission →'}</button><button class="btn ghost" data-action="replay">Replay</button></div></div>`}
+ ${p.url&&/^https:\/\/www\.etymonline\.com\//.test(p.url)?`<p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Check on Etymonline ↗</a></p>`:''}</div>`:''}</details></div>`;
+}
 function choiceDiagnosis(p){
  if(p.mode!=='choice'||!p.distractorFeedback)return '';
  const selected=rt.wrongChoices[rt.wrongChoices.length-1];
@@ -325,6 +331,21 @@ function mark(revealed=false){
    }
  }
  draw();
+ // The answered control was removed by draw(). Announce its result, then let
+ // Tab reach Next. If the summary is off-screen, reveal it without a long scroll.
+ const result=$.querySelector('.feedback h3');
+ const next=$.querySelector('.feedback [data-action="next"]');
+ result?.focus?.({preventScroll:true});
+ window.requestAnimationFrame?.(()=>{
+   if(!result?.isConnected||!next?.isConnected||document.activeElement!==result)return;
+   const viewport=window.visualViewport;
+   const top=viewport?.offsetTop??0, bottom=top+(viewport?.height??window.innerHeight);
+   // Measure after the new result has participated in layout and scroll
+   // anchoring; fractional CSS pixels still count as outside the viewport.
+   if(result.getBoundingClientRect().top<top||next.getBoundingClientRect().bottom>bottom){
+     result.scrollIntoView({block:'start',behavior:'instant'});
+   }
+ });
 }
 function wrong(){
  rt.feedback='wrong';
@@ -335,7 +356,24 @@ function wrong(){
  draw();
 }
 function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt={...rt,hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:false,revealedSolution:false,revealed:{}};storePreferences('current','tab');draw();window.scrollTo({top:0,behavior:'smooth'})}
-function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':rt.revealed[b.dataset.id]=!rt.revealed[b.dataset.id];draw();break;case'hint':rt.hint=Math.min(2,rt.hint+1);draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
+function revealTranslation(button){
+ const {id}=button.dataset;
+ const inSolution=Boolean(button.closest('.solution-details'));
+ rt.revealed[id]=!rt.revealed[id];
+ draw();
+ if(!inSolution)return;
+ const detail=$.querySelector('.solution-details');
+ detail.open=true;
+ // Re-rendering translation must not collapse the explanation or lose the
+ // learner's place. Focus its newly displayed line if the old button is gone.
+ const copy=Array.from(detail.querySelectorAll('[data-solution-translation]'))
+  .find(line=>line.dataset.solutionTranslation===id);
+ if(copy){
+   copy.tabIndex=-1;
+   copy.focus();
+ }
+}
+function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':revealTranslation(b);break;case'hint':rt.hint=Math.min(2,rt.hint+1);draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
  if(!rt.selected.length){
    rt.feedback='empty';
    $.querySelector('.attempt-warning')?.remove();
