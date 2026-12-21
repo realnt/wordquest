@@ -137,12 +137,17 @@ test('last saved mission keeps See my results above details and does not change 
 test('shared engine still advances Unit 2 without losing the completed mission',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await page.goto('/unit2.html');
- const correct=await page.evaluate(()=>window.WORDQUEST_CONTENT.missions[2][0].answer);
+ const {correct,secondTitle}=await page.evaluate(()=>{
+  const [first,second]=window.WORDQUEST_CONTENT.missions[2];
+  return {correct:first.answer,secondTitle:second.title};
+ });
  await choice(page,correct).click();
  await expect(result(page).locator('.mission-xp')).toContainText('+100 Mission XP');
  await expect(next(page)).toBeInViewport({ratio:1});
  await expectCollapsedResult(page);
  await next(page).click();
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('wordquest_g7u2_semester_v1')));
- expect(saved).toMatchObject({current:1,points:100,completed:{0:100},unlocked:1});
+ // Navigation uses an asynchronous progress lock when the browser supports it.
+ await expect(page.locator('.mission-title')).toHaveText(secondTitle);
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wordquest_g7u2_semester_v1'))))
+  .toMatchObject({current:1,points:100,completed:{0:100},unlocked:1});
 });
