@@ -103,8 +103,8 @@ test('Unmapped choice and word-building missions retain existing generic feedbac
 const authoredBatch=[
  [4,"A Word Warehouse",["machine","board"]],
  [6,"The School Garden",["print","fail"]],
- [7,"The Better Robot",["print it","separate it"]],
- [8,"Club Weekend",["printing","windsurfing"]],
+ [7,"Robot Test",["copy it","replace it"]],
+ [8,"Club Weekend",["hiking","cycling"]],
  [14,"The Pizza Box Trick",["discuss","grow"]],
  [16,"At Last, It Works!",["fail","give up"]],
  [17,"Smiles and Nerves",["challenge","power"]]
@@ -128,5 +128,48 @@ for(const [index,title,wrongOptions] of authoredBatch){
    expect(saved.misses[index]).toBe(2);
    expect(saved.score).toBe(index*100);
    expect(memory).toBeNull();
+ });
+}
+
+for(const [index,title,wrong,correct] of [[7,'Robot Test',['copy it','replace it'],'improve it'],[8,'Club Weekend',['hiking','cycling'],'camping']]){
+ test('Context revision preserves correct answer and score: '+title,async({page})=>{
+   await seedMission(page,index,false);
+   const expected=await page.evaluate(i=>window.WordQuestUnit1.missions[i].distractorFeedback,index);
+   for(const [offset,word] of wrong.entries()){
+     const option=choose(page,word);
+     await keys(page,option);
+     await expect(option).toBeDisabled();
+     await expect(diagnosis(page).locator('[lang="en"]')).toHaveText(expected[word].en);
+     await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).misses[index]).toBe(offset+1);
+   }
+   await keys(page,choose(page,correct));
+   await expect(page.locator('.mission-xp')).toContainText('+50 Mission XP');
+   await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).earned[index]).toBe(50);
+ });
+}
+
+for(const zh of [false,true]){
+ test('Club Weekend withholds answer art until solved, including map and practice (Chinese '+zh+')',async({page})=>{
+   await seedMission(page,8,zh);
+   const story=page.locator('.story'),icon=story.locator('.mission-emoji');
+   await expect(story).toContainText('puts up tents to sleep in');
+   await expect(icon).toHaveCount(0);
+   await page.locator('.main-grid > div [data-action="view"][data-view="map"]').click();
+   const tile=page.locator('.maptile[data-n="8"]');
+   await expect(tile).toContainText('Club Weekend');
+   await expect(tile).not.toContainText('⛺');
+   await expect(page.locator('.maptile[data-n="7"]')).toContainText('🛠');
+   await tile.click();
+   await keys(page,choose(page,'hiking'));
+   await expect(icon).toHaveCount(0);
+   await keys(page,choose(page,'camping'));
+   await expect(icon).toHaveText('⛺');
+   await expect.poll(async()=>JSON.parse((await snapshot(page))[1])?.cards?.['u1:m8']?.reviewCount).toBe(0);
+   const saved=await snapshot(page);
+   await page.locator('[data-action="replay"]').click();
+   await expect(icon).toHaveCount(0);
+   await keys(page,choose(page,'camping'));
+   await expect(icon).toHaveText('⛺');
+   expect(await snapshot(page)).toEqual(saved);
  });
 }
