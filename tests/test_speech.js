@@ -5,7 +5,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const script=fs.readFileSync(path.join(__dirname,'../speech.js'),'utf8');
 
-function harness(voices, saved='en-GB', savedSpeed=null, voicePreferences=null, userAgent='Windows') {
+function harness(voices, saved='en-GB', savedSpeed=null, voicePreferences=null, userAgent='Windows', speechSupported=true) {
   const handlers={}, voiceHandlers={}, spoken=[], data=new Map([
     ['wordquest_speech_accent_v1',saved],
     ['wordquest_speech_speed_v1',savedSpeed],
@@ -80,6 +80,7 @@ function harness(voices, saved='en-GB', savedSpeed=null, voicePreferences=null, 
     SpeechSynthesisUtterance:class{constructor(text){this.text=text;this.voice=null;}},
     addEventListener:()=>{}
   };
+  if(!speechSupported){delete window.speechSynthesis;delete window.SpeechSynthesisUtterance;}
   class MutationObserver{constructor(callback){observe=callback;}observe(){}}
   const store={
     getItem:key=>data.get(key)||null,
@@ -100,7 +101,7 @@ function harness(voices, saved='en-GB', savedSpeed=null, voicePreferences=null, 
     click,change,changeVoice,speedInput,button,spoken,data,select,voiceSelect,note,range,output,voiceHandlers,header,
     redraw:()=>{control=null;host=null;trigger=null;done=null;observe();},
     toggle:()=>click(trigger),confirm:()=>click(done),
-    getControl:()=>control,getTrigger:()=>trigger,getCancels:()=>cancels
+    getControl:()=>control,getTrigger:()=>trigger,getCancels:()=>cancels,getStatus:()=>statusEl?.textContent
   };
 }
 const voices=[
@@ -243,14 +244,30 @@ const voices=[
  // Safari may have no voices on initial load; a voiceschanged event populates them later.
  const upcoming=[];
  const h=harness(upcoming);
- assert.equal(h.voiceSelect.options.length,1,'Loading placeholder before voices load');
- assert.equal(h.voiceSelect.options[0].textContent,'Loading voices…');
+ assert.equal(h.voiceSelect.options.length,1);
+ assert.equal(h.voiceSelect.options[0].textContent,'No voices listed');
+ assert.equal(h.note.hidden,false);
+ assert.match(h.note.textContent,/device default/);
+ assert.match(h.note.textContent,/继续学习/);
+ h.voiceHandlers.voiceschanged();
+ h.toggle();h.confirm();h.toggle();
+ assert.equal(h.voiceSelect.options[0].textContent,'No voices listed','Empty events and panel reopening do not promise loading');
+ const preview=h.button('data-speech-preview','');
+ h.click(preview);
+ assert.equal(h.spoken.at(-1).voice,null,'Empty listing does not block the device default');
+ assert.equal(h.spoken.at(-1).lang,'en-GB');
+ h.spoken.at(-1).onerror({error:'voice-unavailable'});
+ assert.equal(preview.getAttribute('aria-pressed'),'false');
+ assert.match(h.getStatus(),/Cannot play audio/);
+ assert.equal(h.note.hidden,false,'Non-audio option remains available after an error');
  assert.ok(!h.voiceSelect.options.some(o=>o.textContent==='Automatic'));
  assert.equal(h.voiceSelect.disabled,false,'Picker stays focusable while voices load');
  upcoming.push({name:'Samantha',lang:'en-US',voiceURI:'com.apple.samantha',localService:true});
  h.change('en-US');
  h.voiceHandlers.voiceschanged();
  assert.ok(h.voiceSelect.options.some(o=>o.textContent==='Samantha'),'Late voices become available');
+ assert.equal(h.note.hidden,true,'Remove stale empty-list guidance when voices arrive');
+ assert.equal(h.data.get('wordquest_g7u1_v1'),'{"score":42}');
  const token=h.voiceSelect.options.find(o=>o.textContent==='Samantha').value;
  h.changeVoice(token);
  h.click(h.button('data-speak-word','hello'));
@@ -262,6 +279,17 @@ const voices=[
  assert.equal(missing.note.hidden,false,'Explain missing preference');
 }
 
+{
+ const h=harness([],'en-GB',null,null,'Windows',false);
+ assert.equal(h.voiceSelect.options[0].textContent,'Audio unavailable');
+ assert.equal(h.voiceSelect.disabled,true);
+ assert.equal(h.note.hidden,false);
+ assert.match(h.note.textContent,/可继续阅读/);
+ h.click(h.button('data-speak-word','camp'));
+ assert.equal(h.spoken.length,0);
+ assert.match(h.getStatus(),/不支持语音朗读/);
+ assert.equal(h.data.get('wordquest_g7u1_v1'),'{"score":42}');
+}
 {
  const ios=[
   {name:'Bad UK voice',lang:'en-GB',voiceURI:'badUK'},

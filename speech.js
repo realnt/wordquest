@@ -128,7 +128,7 @@
             const placeholder=document.createElement('option');
             placeholder.value='';
             placeholder.textContent=!supported?'Audio unavailable':
-              voices.length?'No '+LOCALES[accent]+' voices':'Loading voices…';
+              voices.length?'No '+LOCALES[accent]+' voices':'No voices listed';
             options.push(placeholder);
           }else{
             for(const voice of choices){
@@ -150,7 +150,10 @@
       const note=control.querySelector('.speech-accent-note');
       if(note){
         const missingSelected=Boolean(wanted)&&voices.length>0&&!selected;
-        const message=unavailable
+        const message=!supported
+          ?'Read without audio. / 当前浏览器不支持朗读，可继续阅读。'
+          :!voices.length?'Try ▶ to hear the device default, or read without audio. / 可点 ▶ 尝试系统语音，也可以不听朗读继续学习。'
+          :unavailable
           ?LOCALES[accent]+' voice not available; device may substitute.'
           :missingSelected?'Saved voice unavailable; using the first '+LOCALES[accent]+' voice.':'';
         note.hidden=!message;
@@ -191,15 +194,14 @@
       '<select class="speech-accent-select" aria-label="English pronunciation accent">'+
       '<option value="en-GB">🇬🇧 UK</option><option value="en-US">🇺🇸 US</option></select></label>'+
       '<label class="speech-voice-picker"><span class="speech-voice-label">Voice</span>'+
-      '<select class="speech-voice-select" aria-label="English speaking voice">'+
-      '<option value="">Loading voices…</option></select></label>'+
+      '<select class="speech-voice-select" aria-label="English speaking voice" aria-describedby="wordquest-voice-help"></select></label>'+
       '<button type="button" class="speech-voice-preview" data-speech-preview'+
       ' title="Preview English voice" aria-label="Preview English voice">▶</button>'+
       '<label class="speech-speed-label" for="wordquest-speech-speed">Speed</label>'+
       '<input id="wordquest-speech-speed" class="speech-speed-range" type="range"'+
       ' min="0.8" max="1.2" step="0.05" value="1.0" aria-label="Speaking speed">'+
       '<output class="speech-speed-value" for="wordquest-speech-speed">1.00×</output>'+
-      '<span class="speech-accent-note" hidden></span>'+
+      '<span class="speech-accent-note" id="wordquest-voice-help" hidden></span>'+
       '<button type="button" class="speech-settings-confirm">✓ Done</button>';
     host.appendChild(control);
     const nav=header.querySelector('.topnav, .tools');
