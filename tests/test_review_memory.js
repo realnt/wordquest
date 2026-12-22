@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const now = new Date('2026-10-29T04:00:00.000Z');
 const delayed = new Date('2026-10-31T04:00:00.000Z');
-const word = {unit:1,index:0,word:'Solar Panel',originalXP:0,misses:3};
+const word = {unit:1,index:0,word:'Solar Panel',outcome:'unknown',misses:3};
 const candidate = {...word,id:'u1:m0',wordKey:'solar panel'};
 const good = {finished:true,correct:true};
 const reveal = {finished:true,revealed:true};
@@ -62,7 +62,10 @@ test('fresh review state does not write or modify any old progress key',()=>{
   assert.equal(saved.saved,true);
   assert.equal(st.writes,1);
   assert.equal(st.getItem('wordquest_g7u1_v1'),old);
-  assert.equal(M.read(st).state.cards['u1:m0'].revealedForZero,true);
+  const card=M.read(st).state.cards['u1:m0'];
+  assert.equal(card.initialOutcome,'revealed');
+  assert.equal('revealedForZero' in card,false);
+  assert.equal('originalXP' in card,false);
   assert.equal(M.seedFirstCompletion(st,{...word,...reveal},now).saved,false);
 });
 
@@ -72,34 +75,34 @@ test('an incomplete initial attempt does not create review state',()=>{
   assert.equal(st.writes,0);
 });
 
-test('delayed independent Good earns a one-time 25 Review XP, never changes mission XP',()=>{
+test('delayed independent Good updates FSRS without any Review XP or bonus ledger',()=>{
   const st=memory();
   M.seedFirstCompletion(st,{...word,...reveal},now);
   const count=st.writes;
   const result=M.recordReview(st,{...word,...good,attemptId:'r:1',mode:'mistakes'},delayed);
   assert.equal(result.rating,'Good');
-  assert.equal(result.earnedReviewXP,25);
+  assert.equal('earnedReviewXP' in result,false);
   assert.equal(st.writes,count+1);
   const saved=M.read(st).state;
-  assert.equal(saved.bonus.total,25);
+  assert.equal('bonus' in saved,false);
   assert.equal(saved.cards['u1:m0'].remembered,false);
   assert.equal(M.recordReview(st,{...word,...good,attemptId:'r:1',mode:'mistakes'},delayed).saved,false);
   assert.equal(M.recordReview(st,{...word,...good,attemptId:'r:2',mode:'mistakes'},delayed).saved,false);
   assert.equal(st.writes,count+1);
 });
 
-test('legacy 0-XP completion lacks proof of reveal and never earns bonus',()=>{
+test('legacy unknown-outcome completion keeps initialOutcome unknown and never invents mastery',()=>{
   const st=memory();
   const outcome=M.recordReview(st,{...word,...good,attemptId:'legacy:1',mode:'mistakes'},now);
-  assert.equal(outcome.earnedReviewXP,0);
+  assert.equal('earnedReviewXP' in outcome,false);
   assert.equal(M.read(st).state.cards['u1:m0'].firstSeenAt,now.toISOString());
   assert.equal(M.read(st).state.cards['u1:m0'].remembered,false);
-  assert.equal(M.read(st).state.bonus.total,0);
+  assert.equal(M.read(st).state.cards['u1:m0'].initialOutcome,'unknown');
 });
 
 test('remembered requires real later Good and stability at least seven',()=>{
   const st=memory();
-  const learned={...word,index:1,originalXP:100};
+  const learned={...word,index:1,outcome:'solved'};
   M.seedFirstCompletion(st,{...learned,...good},now);
   assert.equal(M.recordReview(st,{...learned,...good,attemptId:'same:1',mode:'mistakes'},now).saved,false);
   const response=M.recordReview(st,{...learned,...good,attemptId:'late:1',mode:'mistakes'},delayed);
@@ -109,7 +112,7 @@ test('remembered requires real later Good and stability at least seven',()=>{
   assert.equal(card.remembered,true);
 });
 
-test('Today session and result save atomically, even with a bonus',()=>{
+test('Today session and result save atomically without bonus ledger',()=>{
   const st=memory();
   M.seedFirstCompletion(st,{...word,...reveal},now);
   const before=st.writes;
@@ -120,7 +123,7 @@ test('Today session and result save atomically, even with a bonus',()=>{
   assert.equal(st.writes,before+2);
   const snapshot=M.read(st).state;
   assert.equal(snapshot.session.cursor,1);
-  assert.equal(snapshot.bonus.total,25);
+  assert.equal('bonus' in snapshot,false);
   assert.equal(snapshot.cards['u1:m0'].reviewCount,1);
   assert.equal(M.recordReview(st,{...word,...good,attemptId:'today:1',mode:'today'},delayed).saved,false);
   assert.equal(st.writes,before+2);
@@ -130,20 +133,20 @@ test('future clock incorrectly saved cannot lock review until next year',()=>{
   const future=new Date('2027-06-01T05:00:00Z');
   const corrected=new Date('2026-10-30T05:00:00Z');
   const st=memory();
-  M.seedFirstCompletion(st,{...word,originalXP:100,...good},future);
-  const outcome=M.startToday(st,[{...candidate,originalXP:100}],corrected);
+  M.seedFirstCompletion(st,{...word,outcome:'solved',...good},future);
+  const outcome=M.startToday(st,[{...candidate,outcome:'solved'}],corrected);
   assert.deepEqual(outcome.recovered,['u1:m0']);
   const state=M.read(st).state;
   assert.equal(state.cards['u1:m0'].fsrs,null);
   assert.equal(state.cards['u1:m0'].lastRatedLocalDay,null);
   assert.equal(state.cards['u1:m0'].firstSeenAt,corrected.toISOString());
   assert.deepEqual(state.session.ids,['u1:m0']);
-  assert.equal(M.recordReview(st,{...word,...good,originalXP:100,attemptId:'clock:1',mode:'today'},corrected).saved,true);
+  assert.equal(M.recordReview(st,{...word,...good,outcome:'solved',attemptId:'clock:1',mode:'today'},corrected).saved,true);
 });
 
 test('corrupt future day marker without a review timestamp also recovers',()=>{
   const st=memory();
-  M.seedFirstCompletion(st,{...word,...good,originalXP:100},now);
+  M.seedFirstCompletion(st,{...word,...good,outcome:'solved'},now);
   const state=M.read(st).state;
   state.cards['u1:m0'].lastReviewAt=null;
   state.cards['u1:m0'].lastRatedLocalDay='2027-06-01';
@@ -154,13 +157,13 @@ test('corrupt future day marker without a review timestamp also recovers',()=>{
 });
 test('corrupt due date is rescheduled as a baseline instead of lost',()=>{
   const st=memory();
-  M.seedFirstCompletion(st,{...word,...good,originalXP:100},now);
+  M.seedFirstCompletion(st,{...word,...good,outcome:'solved'},now);
   const v=M.read(st).state;
   v.cards['u1:m0'].fsrs={due:'bad'};
   v.cards['u1:m0'].due='bad';
   st.setItem(C.REVIEW_KEY,JSON.stringify(v));
   assert.deepEqual(M.startToday(st,[candidate],delayed).state.session.ids,['u1:m0']);
-  assert.equal(M.recordReview(st,{...word,...good,originalXP:100,mode:'today',attemptId:'bad:1'},delayed).saved,true);
+  assert.equal(M.recordReview(st,{...word,...good,outcome:'solved',mode:'today',attemptId:'bad:1'},delayed).saved,true);
   assert.ok(S.hydrate(M.read(st).state.cards['u1:m0'].fsrs));
 });
 
@@ -168,7 +171,7 @@ test('corrupt or future-version storage is not silently overwritten',()=>{
   const st=memory({[C.REVIEW_KEY]:'{invalid'});
   assert.equal(M.seedFirstCompletion(st,{...word,...good},now).ok,false);
   assert.equal(st.writes,0);
-  const newer=memory({[C.REVIEW_KEY]:JSON.stringify({...C.emptyReviewState(),schema:2})});
+  const newer=memory({[C.REVIEW_KEY]:JSON.stringify({...C.emptyReviewState(),schema:3})});
   assert.equal(M.startToday(newer,[candidate],now).ok,false);
   assert.equal(newer.writes,0);
 });
@@ -182,7 +185,7 @@ test('write failure must not pretend it saved',()=>{
 });
 
 test('separate mistake queue resumes and never destroys Today session',()=>{
- const st=memory(),more={unit:2,index:1,word:'breathe',originalXP:50,misses:2};
+ const st=memory(),more={unit:2,index:1,word:'breathe',outcome:'solved',misses:2};
  M.seedFirstCompletion(st,{...word,...reveal},now);
  M.seedFirstCompletion(st,{...more,...good},now);
  const candidates=[candidate,{...more,id:'u2:m1',wordKey:'breathe'}];
@@ -197,7 +200,7 @@ test('separate mistake queue resumes and never destroys Today session',()=>{
  assert.equal(JSON.stringify(M.read(st).state.session),today);
  const r=M.recordReview(st,{...word,...good,attemptId:'mistakes:start1',mode:'mistakes'},delayed);
  assert.equal(r.saved,true);
- assert.equal(r.earnedReviewXP,25);
+ assert.equal('earnedReviewXP' in r,false);
  assert.equal(M.read(st).state.mistakesSession.cursor,1);
  assert.equal(JSON.stringify(M.read(st).state.session),today);
  assert.equal(M.recordReview(st,{...word,...good,attemptId:'mistakes:start1',mode:'mistakes'},delayed).saved,false);
@@ -211,11 +214,11 @@ test('same-day mistakes can be practiced but never double-rate FSRS',()=>{
  const r=M.recordReview(st,{...word,...good,attemptId:'mistakes:same-day',mode:'mistakes'},now);
  assert.equal(r.saved,true);
  assert.equal(r.practiceOnly,true);
- assert.equal(r.earnedReviewXP,0);
+ assert.equal('earnedReviewXP' in r,false);
  const saved=M.read(st).state;
  assert.deepEqual(saved.cards['u1:m0'].fsrs,before);
  assert.equal(saved.cards['u1:m0'].reviewCount,0);
- assert.equal(saved.bonus.total,0);
+ assert.equal('bonus' in saved,false);
  assert.equal(saved.mistakesSession.cursor,1);
  assert.equal(M.recordReview(st,{...word,...good,attemptId:'mistakes:same-day',mode:'mistakes'},now).saved,false);
 });

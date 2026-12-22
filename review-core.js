@@ -11,10 +11,12 @@
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const SCHEMA = 1;
+  const SCHEMA = 2;
+  const LEGACY_SCHEMA = 1;
   const REVIEW_KEY = 'wordquest_review_v1';
   const MAX_DAILY = 5;
   const RATINGS = Object.freeze({ Again: 'Again', Hard: 'Hard', Good: 'Good' });
+  const OUTCOMES = Object.freeze({ solved: 'solved', revealed: 'revealed', unknown: 'unknown' });
 
   function asDate(value) {
     if (value == null || value === '') return null;
@@ -59,16 +61,27 @@
     let value;
     try { value = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { value = null; }
     const data = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-    const done = unit === 1 ? data.earned : data.completed;
+    if (data.schema !== undefined && data.schema !== SCHEMA) return [];
+    const doneSource = unit === 1
+      ? (data.completed && typeof data.completed === 'object' && !Array.isArray(data.completed) ? data.completed : data.earned)
+      : data.completed;
     const misses = unit === 1 ? data.misses : data.mistakes;
-    const completed = done && typeof done === 'object' && !Array.isArray(done) ? done : {};
+    const completed = doneSource && typeof doneSource === 'object' && !Array.isArray(doneSource) ? doneSource : {};
     const mistakes = misses && typeof misses === 'object' && !Array.isArray(misses) ? misses : {};
     return Object.keys(completed).reduce((out, key) => {
-      const i = numericIndex(key, length), score = completed[key];
-      if (i === null || typeof score !== 'number' || !Number.isFinite(score) || score < 0) return out;
+      const i = numericIndex(key, length), val = completed[key];
+      if (i === null) return out;
+      let outcome;
+      if (val === OUTCOMES.solved || val === OUTCOMES.revealed || val === OUTCOMES.unknown) {
+        outcome = val;
+      } else if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        outcome = val > 0 ? OUTCOMES.solved : OUTCOMES.unknown;
+      } else {
+        return out;
+      }
       const missCount = Number(mistakes[key]);
       out.push({
-        id: missionId(unit, i), unit, index: i, originalXP: score,
+        id: missionId(unit, i), unit, index: i, outcome,
         misses: Number.isSafeInteger(missCount) && missCount > 0 ? missCount : 0
       });
       return out;
@@ -176,13 +189,13 @@
     };
   }
   function emptyReviewState() {
-    return { schema: SCHEMA, cards: {}, session: null,
-      bonus: { awardedByWord: {}, total: 0 }, lastObservedAt: null };
+    return { schema: SCHEMA, cards: {}, session: null, lastObservedAt: null };
   }
 
   return Object.freeze({
-    REVIEW_KEY, SCHEMA, MAX_DAILY, RATINGS, localDay, stableTime, missionId,
-    wordKey, parseProgress, missionCandidates, gradeAttempt, selectToday,
-    makeDailySession, finishSessionItem, emptyReviewState
+    REVIEW_KEY, SCHEMA, LEGACY_SCHEMA, OUTCOMES, MAX_DAILY, RATINGS, localDay,
+    stableTime, missionId, wordKey, parseProgress, missionCandidates,
+    gradeAttempt, selectToday, makeDailySession, finishSessionItem,
+    emptyReviewState
   });
 });

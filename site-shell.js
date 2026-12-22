@@ -33,6 +33,8 @@
   const unitKey=unit=>unit===1?'wordquest_g7u1_v1':'wordquest_g7u'+unit+'_semester_v1';
   const unitCount=unit=>(unit===1?window.WordQuestUnit1?.missions:window.WORDQUEST_CONTENT?.missions?.[unit])?.length||0;
   const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  const validOutcome=v=>v==='solved'||v==='revealed'||v==='unknown';
+  const validDone=v=>validOutcome(v)||(typeof v==='number'&&Number.isFinite(v)&&v>=0);
   function unitNavigation(raw,unit,count){
     const unavailable={kind:'unavailable',unit,count,done:null,started:false};
     if(!Number.isInteger(unit)||unit<1||unit>6||!Number.isInteger(count)||count<1||raw===undefined)return unavailable;
@@ -40,17 +42,18 @@
     try{
       const save=raw===null?{}:JSON.parse(raw);
       if(!record(save))return unavailable;
+      if(save.schema!==undefined&&save.schema!==2)return unavailable;
       const unlocked=pick(save,unit===1?'maxUnlocked':'unlocked',0);
       const current=pick(save,'current',0);
-      const done=pick(save,unit===1?'earned':'completed',{});
+      const done=unit===1?(save.completed!==undefined?save.completed:pick(save,'earned',{})):pick(save,'completed',{});
       const misses=pick(save,unit===1?'misses':'mistakes',{});
       const points=pick(save,unit===1?'score':'points',0);
       if(!Number.isInteger(unlocked)||unlocked<0||unlocked>count||
         !Number.isInteger(current)||current<0||current>=count||current>unlocked||
-        !Number.isFinite(points)||points<0||!record(done)||!record(misses))return unavailable;
+        typeof points!=='number'||!Number.isFinite(points)||points<0||!record(done)||!record(misses))return unavailable;
       const indexes=(rows,amount)=>Object.entries(rows).every(([index,value])=>
-        /^(0|[1-9]\d*)$/.test(index)&&Number(index)<count&&Number(index)<=unlocked&&amount(value)&&value>=0);
-      if(!indexes(done,Number.isFinite)||!indexes(misses,Number.isInteger))return unavailable;
+        /^(0|[1-9]\d*)$/.test(index)&&Number(index)<count&&Number(index)<=unlocked&&amount(value));
+      if(!indexes(done,validDone)||!indexes(misses,v=>Number.isInteger(v)&&v>=0))return unavailable;
       const total=Object.keys(done).length;
       const started=total>0||unlocked>0||Object.values(misses).some(n=>n>0);
       if(total===count)return {kind:'complete',unit,count,done:total,started,unlocked};

@@ -32,34 +32,78 @@ const puzzles=first?special.missions.map((m,i)=>{
 const glossary=first?Object.values(special.glossary).flat():DATA.glossaries[String(unit)];
 const KEY=first?'wordquest_g7u1_v1':'wordquest_g7u'+unit+'_semester_v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const defaults=()=>({current:0,unlocked:0,completed:{},mistakes:{},points:0,zh:false,tab:'play'});
+const defaults=()=>({current:0,unlocked:0,completed:{},mistakes:{},zh:false,tab:'play'});
 const audioIcon='🔊';
 const sentenceSpeak=text=>'<button type="button" class="speak-sentence" data-speak-sentence="'+esc(text)+'" aria-label="Listen to English" aria-pressed="false" title="Listen to English">'+audioIcon+'</button>';
 const vaultSpeak=w=>'<button type="button" class="speak-word" data-speak-word="'+esc(w)+'" aria-label="Hear pronunciation" aria-pressed="false" title="Hear pronunciation">'+audioIcon+'</button>';
 
 const validRecord=v=>v&&typeof v==='object'&&!Array.isArray(v);
-const progressFields=['unlocked','completed','mistakes','points'];
-const legacyFields={current:'current',unlocked:'maxUnlocked',completed:'earned',
- mistakes:'misses',points:'score',zh:'zh',tab:'view'};
+const validOutcome=v=>v==='solved'||v==='revealed'||v==='unknown';
+const progressFields=['unlocked','completed','mistakes'];
+const legacyFields={current:'current',unlocked:'maxUnlocked',completed:'completed',
+ mistakes:'misses',zh:'zh',tab:'view'};
+function migrateCompleted(rawMap){
+ const out={};
+ for(const [k,v] of Object.entries(rawMap)){
+  if(validOutcome(v))out[k]=v;
+  else if(typeof v==='number'&&Number.isFinite(v)&&v>=0)out[k]=v>0?'solved':'unknown';
+  else throw new Error('Invalid unit progress');
+ }
+ return out;
+}
+function buildStoredRecord(baseRecord,desiredState){
+ const next={...baseRecord};
+ delete next.earned;delete next.score;delete next.points;
+ next.schema=2;
+ for(const key of Object.keys(desiredState)){
+  next[first?legacyFields[key]:key]=first&&key==='tab'&&desiredState[key]==='results'?'result':desiredState[key];
+ }
+ return next;
+}
 function readSave(){
  const raw=localStorage.getItem(KEY);
  const record=raw===null?{}:JSON.parse(raw);
  if(!validRecord(record))throw new Error('Invalid unit save');
+ if(record.schema!==undefined&&record.schema!==2)throw new Error('Unsupported unit save schema');
+ if(first&&record.score!==undefined&&(typeof record.score!=='number'||!Number.isFinite(record.score)||record.score<0))
+  throw new Error('Invalid unit score');
+ if(!first&&record.points!==undefined&&(typeof record.points!=='number'||!Number.isFinite(record.points)||record.points<0))
+  throw new Error('Invalid unit points');
  const data=defaults();
  for(const key of Object.keys(data)){
-   const stored=record[first?legacyFields[key]:key];
-   if(stored!==undefined)data[key]=stored;
+  let stored;
+  if(first&&key==='completed'){
+   stored=record.completed!==undefined?record.completed:record.earned;
+  }else{
+   stored=record[first?legacyFields[key]:key];
+  }
+  if(stored!==undefined)data[key]=stored;
  }
- if(!validRecord(data.completed)||!validRecord(data.mistakes)||
-    !Number.isFinite(data.points))throw new Error('Invalid unit progress');
+ if(!validRecord(data.completed)||!validRecord(data.mistakes))throw new Error('Invalid unit progress');
+ data.completed=migrateCompleted(data.completed);
  data.zh=Boolean(data.zh);
  if(first&&data.tab==='result')data.tab='results';
  data.unlocked=Math.max(0,Math.min(puzzles.length,data.unlocked||0));
  data.current=Math.max(0,Math.min(puzzles.length-1,data.current||0));
- return {raw,record,data};
+ const needsMigration=raw!==null&&(record.schema!==2||Object.hasOwn(record,'earned')||
+  Object.hasOwn(record,'score')||Object.hasOwn(record,'points'));
+ return {raw,record,data,needsMigration};
 }
 let state=defaults(),openedSave;
-try{openedSave=readSave();state=openedSave.data}catch(_e){/* Keep unreadable saves untouched. */}
+try{
+ openedSave=readSave();
+ state=openedSave.data;
+ if(openedSave.needsMigration){
+  try{
+   const migrated=buildStoredRecord(openedSave.record,openedSave.data);
+   const nextRaw=JSON.stringify(migrated);
+   if(localStorage.getItem(KEY)===openedSave.raw){
+    localStorage.setItem(KEY,nextRaw);
+    openedSave={raw:nextRaw,record:migrated,data:openedSave.data,needsMigration:false};
+   }
+  }catch(_e){/* Keep legacy save untouched on write failure; retry on next save. */}
+ }
+}catch(_e){/* Keep unreadable saves untouched. */}
 const requestedEntry=window.location?.search?new URLSearchParams(window.location.search).get('entry'):null;
 const hasEntry=(requestedEntry==='next'||requestedEntry==='map')&&Boolean(window.WordQuestShell.unitNavigation);
 const entryTabs=['play','map','vault','results'];
@@ -102,11 +146,9 @@ const $=document.getElementById('root');
 let activeSave=null,saveWarning='';
 function store(...fields){
  const {raw,record,data}=activeSave;
- const next={...record},desired={...data};
+ const desired={...data};
  for(const key of fields)desired[key]=state[key];
- for(const key of Object.keys(desired)){
-   next[first?legacyFields[key]:key]=first&&key==='tab'&&desired[key]==='results'?'result':desired[key];
- }
+ const next=buildStoredRecord(record,desired);
  // Also detect a non-cooperating write before replacing the record.
  if(localStorage.getItem(KEY)!==raw)throw new Error('Unit save changed');
  localStorage.setItem(KEY,JSON.stringify(next));
@@ -120,7 +162,7 @@ function storePreferences(...fields){
  saveWarning='Preferences not saved. You can keep browsing in this tab. / 设置未保存，仍可在本标签页浏览。';
 }
 function progressReduced(fresh){
- return fresh.unlocked<state.unlocked||fresh.points<state.points||
+ return fresh.unlocked<state.unlocked||
   Object.keys(state.completed).some(key=>fresh.completed[key]!==state.completed[key])||
   Object.keys(state.mistakes).some(key=>(fresh.mistakes[key]||0)<state.mistakes[key]);
 }
@@ -192,7 +234,7 @@ function wordText(en,zh,id){
    `<button class="tr" data-action="translate" data-id="${esc(id)}">译 · 查看中文</button>`):'');
 }
 function header(){return window.WordQuestShell.header({unit,active:state.tab,chinese:first&&state.zh})}
-function hero(){return `<section class="hero"><div class="mobile-summary"><div class="mobile-summary-head"><div class="mobile-summary-text"><div class="mobile-summary-kicker">GRADE 7 · UNIT ${unit}</div><div class="mobile-summary-title">${esc(info.title)}</div></div><span class="mobile-summary-xp">✦ ${state.points} XP</span></div><div class="mobile-summary-progress"><div class="mobile-summary-track" role="progressbar" aria-label="Completed missions" aria-valuemin="0" aria-valuemax="${puzzles.length}" aria-valuenow="${completeCount()}"><div class="mobile-summary-fill" style="width:${progress()}%"></div></div><span class="mobile-summary-count">${completeCount()} / ${puzzles.length}</span></div></div><div class="kicker">Shanghai Five-Four System · Grade 7 · Unit ${unit}</div><h1>${esc(info.title)}</h1><div class="subtitle">${esc(info.tagline)}</div><p>${esc(info.focus)}</p>${state.zh?`<p style="font-size:12px">${esc(info.focusZh)}</p>`:''}<div class="stats"><div class="stat"><span>Missions</span>${completeCount()} / ${puzzles.length}</div><div class="stat"><span>Experience</span>${state.points} XP</div><div class="stat"><span>Word Vault</span>${glossary.length} textbook entries</div></div></section>`}
+function hero(){return `<section class="hero"><div class="mobile-summary"><div class="mobile-summary-head"><div class="mobile-summary-text"><div class="mobile-summary-kicker">GRADE 7 · UNIT ${unit}</div><div class="mobile-summary-title">${esc(info.title)}</div></div><span class="mobile-summary-xp">Unit ${unit}</span></div><div class="mobile-summary-progress"><div class="mobile-summary-track" role="progressbar" aria-label="Completed missions" aria-valuemin="0" aria-valuemax="${puzzles.length}" aria-valuenow="${completeCount()}"><div class="mobile-summary-fill" style="width:${progress()}%"></div></div><span class="mobile-summary-count">${completeCount()} / ${puzzles.length}</span></div></div><div class="kicker">Shanghai Five-Four System · Grade 7 · Unit ${unit}</div><h1>${esc(info.title)}</h1><div class="subtitle">${esc(info.tagline)}</div><p>${esc(info.focus)}</p>${state.zh?`<p style="font-size:12px">${esc(info.focusZh)}</p>`:''}<div class="stats"><div class="stat"><span>Missions</span>${completeCount()} / ${puzzles.length}</div><div class="stat"><span>Progress</span>${progress()}%</div><div class="stat"><span>Word Vault</span>${glossary.length} textbook entries</div></div></section>`}
 function side(){let start=Math.max(0,Math.min(puzzles.length-8,state.current-3));return `<aside class="sidebar"><section class="panel sidepad"><h3>Your progress · 学习进度</h3><div class="progressbar"><div style="width:${progress()}%"></div></div><div class="progress-row">${completeCount()} / ${puzzles.length} missions finished · ${progress()}%</div><div class="divider"></div><div class="list">${puzzles.slice(start,start+8).map((p,j)=>{const n=start+j;return `<button class="mission-link ${state.current===n?'current':''}" ${n>state.unlocked?'disabled':''} data-action="jump" data-n="${n}"><span>${state.completed[n]!==undefined?'✓':n>state.unlocked?'🔒':'▶'}</span><strong>${esc(p.title)}</strong><small>${n+1}</small></button>`}).join('')}</div><p class="sidefoot">You can replay any unlocked mission. Each unit saves progress independently in this browser.</p>${first?`<div class="divider"></div><h3>Inventor's Lab · Chapters</h3><div class="list">${special.chapters.map(ch=>{
  const indexes=puzzles.map((p,i)=>p.chapter===ch.id?i:-1).filter(i=>i>=0);
  const done=indexes.filter(i=>state.completed[i]!==undefined).length;
@@ -205,35 +247,9 @@ function emptyBuildMessage(){
   return 'Select word parts before checking.'+(state.zh?'<div lang="zh-CN">请先选择词块，再检查答案。</div>':'');
 }
 function build(p){return `<div><div class="board" aria-label="Selected word parts">${rt.selected.length?rt.selected.map((i,j)=>`<button class="answer-token" data-action="remove" data-n="${j}" title="Remove this part">${esc(p.parts[i])} ×</button>`).join(''):'<span class="empty">Tap word parts in order / 按顺序点击词块</span>'}</div><div class="tokens">${p.parts.map((part,i)=>`<button class="token ${rt.selected.includes(i)?'selected':''}" data-action="part" data-n="${i}" ${rt.answer||rt.tries>=3||rt.selected.includes(i)?'disabled':''}>${esc(part)}</button>`).join('')}</div><div class="actions"><button class="btn" data-action="check" ${rt.answer||rt.tries>=3?'disabled':''}>Check the word</button><button class="btn ghost" data-action="clear" ${rt.answer?'disabled':''}>Clear</button></div><div class="build-prompt ${rt.feedback==='empty'?'warn':''}" role="status">${rt.feedback==='empty'?emptyBuildMessage():''}</div></div>`}
-const missionXP={base:100,miss:25,clue:20,minimum:20};
-function clueCost(){
- if(rt.hint>=2)return '';
- if(rt.practice)return ' · no XP cost in practice'+(state.zh?' <span lang="zh-CN">（重玩不扣 XP）</span>':'');
- // Beyond the attempt limit only Reveal is available, so there is no scored solve.
- if(rt.answer||state.completed[state.current]!==undefined||rt.tries>=3)return '';
- // Cap the possible loss from the next clue at the room above the existing XP floor.
- const available=missionXP.base-rt.tries*missionXP.miss-rt.hint*missionXP.clue-missionXP.minimum;
- const cost=Math.max(0,Math.min(missionXP.clue,available));
- return cost?` · up to −${cost} XP`+(state.zh?` <span lang="zh-CN">（最多扣 ${cost} XP）</span>`:''):'';
-}
-function xpBreakdown(){
- // A revisit has the saved total, not the original attempt's clues and misses.
- if(!rt.answer||rt.practice||rt.revealedSolution)return '';
- const points=state.completed[state.current];
- const missCost=rt.tries*missionXP.miss,clueCost=rt.hint*missionXP.clue;
- const minimum=missionXP.base-missCost-clueCost<missionXP.minimum;
- const steps=[String(missionXP.base)];
- if(rt.tries)steps.push(`${missCost} (${rt.tries} ${rt.tries===1?'miss':'misses'})`);
- if(rt.hint)steps.push(`${clueCost} (${rt.hint} ${rt.hint===1?'clue':'clues'})`);
- const detail=steps.length===1?'First try, no clues':steps.join(' − ');
- return `<p class="mission-xp"><strong>+${esc(points)} Mission XP</strong> · ${detail}`+
-   (minimum?` · ${missionXP.minimum} XP minimum`:'')+
-   (state.zh?`<br><span lang="zh-CN">答错 ${rt.tries} 次，使用 ${rt.hint} 次提示${minimum?'，保底 '+missionXP.minimum+' XP':''}</span>`:'')+
-   '</p>';
-}
 function solved(p){
  const actions=`<div class="actions"><button class="btn" data-action="next">${state.current===puzzles.length-1?'See my results':'Next mission →'}</button><button class="btn ghost" data-action="replay">Replay</button></div>`;
- return `<div class="feedback"><div role="status"><h3 tabindex="-1">${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${xpBreakdown()}${rt.practice?'<p class="practice-note">Practice only — original XP and mission progress are unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">No XP this time. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">本次不加经验值。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p></div>
+ return `<div class="feedback"><div role="status"><h3 tabindex="-1">${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${rt.practice?'<p class="practice-note">Practice only — mission progress is unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">Solution revealed. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">已查看答案。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p></div>
  ${actions}
  <details class="solution-details"><summary>Full explanation${state.zh?' · 完整解析':''}</summary>
  <div class="label">Explanation · 答题解释</div>${wordText(p.explain,p.explainZh,'exp')}<div class="storynote"><div class="note-title">✧ ${esc(p.tag.toUpperCase())} · HOW IT WORKS</div>${wordText(p.connection,p.connectionZh,'connection')}</div>
@@ -255,7 +271,7 @@ function choiceDiagnosis(p){
  return `<div class="distractor-feedback"><div lang="en">${esc(feedback.en)}</div>`+
   (state.zh&&feedback.zh?`<div class="cn" lang="zh-CN">${esc(feedback.zh)}</div>`:'')+'</div>';
 }
-function play(){const p=puzzles[state.current],n=state.current;const passed=state.completed[n]!==undefined;const answerVisible=rt.answer||(passed&&!rt.practice);return `<section class="panel pad"><div class="stage-title"><div class="eyebrow">MISSION ${n+1} / ${puzzles.length}</div><span class="pill">${first?esc((p.chapter?'CHAPTER '+p.chapter+' · ':'')+info.theme):esc(info.theme)}</span></div><h2 class="mission-title">${esc(p.title)}</h2>${state.zh?`<div class="cn-title" lang="zh-CN">${esc(p.titleZh)}</div>`:''}${rt.practice?'<div class="practice-note" role="status">Practice mode · You can try this mission again. Your existing XP and completion are safe.</div>':''}<div class="story">${first&&p.icon&&(!p.iconAfterAnswer||answerVisible)?`<span class="mission-emoji" aria-hidden="true">${p.icon}</span>`:''}<div class="label">YOUR MISSION ${state.zh?'· 任务背景':''}</div>${wordText(p.scene,p.sceneZh,'scene')}</div><div style="margin-top:19px"><div class="label">YOUR QUESTION ${state.zh?'· 任务问题':''}</div><div class="question">${wordText(p.question,p.questionZh,'question')}</div></div>${!answerVisible?(p.mode==='build'?build(p):choices(p)):''}${rt.feedback==='wrong'&&!answerVisible?`<div class="warn attempt-warning" role="status">${rt.tries>=3?'Three tries used. Reveal the answer to learn from it.':'Not quite. Try again or use a clue.'}${state.zh?'<div class="cn" style="border:0;padding-left:0">答案还不对。可以使用提示；尝试三次后可查看正确解法。</div>':''}${choiceDiagnosis(p)}</div>`:''}${!answerVisible?`<div class="actions"><button class="btn alt" data-action="hint" ${rt.hint>=2?'disabled':''}>💡 ${rt.hint===0?'Give me a clue':rt.hint===1?'Another clue':'Clues unlocked'}${clueCost()}</button>${rt.tries>=3?'<button class="btn" data-action="reveal">Reveal solution</button>':''}</div>${rt.hint?`<div class="hints"><div class="label">CLUE ${rt.hint}</div>${wordText(p.hints[rt.hint-1],p.hintsZh[rt.hint-1],'hint')}</div>`:''}`:solved(p)}<div class="divider"></div><div class="actions"><button class="btn ghost small" data-action="view" data-view="map">🗺️ All missions</button><button class="btn ghost small" data-action="zh">${state.zh?'中文辅助 ON':'中文辅助 OFF'}</button></div></section>`}
+function play(){const p=puzzles[state.current],n=state.current;const passed=state.completed[n]!==undefined;const answerVisible=rt.answer||(passed&&!rt.practice);return `<section class="panel pad"><div class="stage-title"><div class="eyebrow">MISSION ${n+1} / ${puzzles.length}</div><span class="pill">${first?esc((p.chapter?'CHAPTER '+p.chapter+' · ':'')+info.theme):esc(info.theme)}</span></div><h2 class="mission-title">${esc(p.title)}</h2>${state.zh?`<div class="cn-title" lang="zh-CN">${esc(p.titleZh)}</div>`:''}${rt.practice?'<div class="practice-note" role="status">Practice mode · You can try this mission again. Your completion record is safe.</div>':''}<div class="story">${first&&p.icon&&(!p.iconAfterAnswer||answerVisible)?`<span class="mission-emoji" aria-hidden="true">${p.icon}</span>`:''}<div class="label">YOUR MISSION ${state.zh?'· 任务背景':''}</div>${wordText(p.scene,p.sceneZh,'scene')}</div><div style="margin-top:19px"><div class="label">YOUR QUESTION ${state.zh?'· 任务问题':''}</div><div class="question">${wordText(p.question,p.questionZh,'question')}</div></div>${!answerVisible?(p.mode==='build'?build(p):choices(p)):''}${rt.feedback==='wrong'&&!answerVisible?`<div class="warn attempt-warning" role="status">${rt.tries>=3?'Three tries used. Reveal the answer to learn from it.':'Not quite. Try again or use a clue.'}${state.zh?'<div class="cn" style="border:0;padding-left:0">答案还不对。可以使用提示；尝试三次后可查看正确解法。</div>':''}${choiceDiagnosis(p)}</div>`:''}${!answerVisible?`<div class="actions"><button class="btn alt" data-action="hint" ${rt.hint>=2?'disabled':''}>💡 ${rt.hint===0?'Give me a clue':rt.hint===1?'Another clue':'Clues unlocked'}</button>${rt.tries>=3?'<button class="btn" data-action="reveal">Reveal solution</button>':''}</div>${rt.hint?`<div class="hints"><div class="label">CLUE ${rt.hint}</div>${wordText(p.hints[rt.hint-1],p.hintsZh[rt.hint-1],'hint')}</div>`:''}`:solved(p)}<div class="divider"></div><div class="actions"><button class="btn ghost small" data-action="view" data-view="map">🗺️ All missions</button><button class="btn ghost small" data-action="zh">${state.zh?'中文辅助 ON':'中文辅助 OFF'}</button></div></section>`}
 function map(){
   const tiles=items=>`<div class="mapgrid" style="margin-top:16px">${items.map(([p,i])=>`<button class="maptile ${state.current===i?'current':''}" data-action="jump" data-n="${i}" ${i>state.unlocked?'disabled':''}><span class="pill">${state.completed[i]!==undefined?'✓ Completed':i>state.unlocked?'🔒 Locked':'▶ Available'} · ${i+1}</span><b>${p.icon&&(!p.iconAfterAnswer||state.completed[i]!==undefined)?p.icon+' ':''}${esc(p.title)}</b><small>${state.completed[i]!==undefined?esc(p.word):'Solve to reveal'}</small></button>`).join('')}</div>`;
   const items=puzzles.map((p,i)=>[p,i]);
@@ -266,8 +282,7 @@ const vaultKey=value=>String(value).normalize('NFKC').trim().replace(/\s+/g,' ')
 // Unit 1 uses two mission phrases for shorter textbook headwords.
 const vaultAliases=new Map([['windsurfing','windsurf'],['traffic light','traffic']]);
 function vaultEntries(){
-  const attempted=index=>Object.hasOwn(state.completed||{},index)&&
-    typeof state.completed[index]==='number'&&Number.isFinite(state.completed[index])&&state.completed[index]>=0;
+  const attempted=index=>Object.hasOwn(state.completed||{},index)&&validOutcome(state.completed[index]);
   if(puzzles.every((_,index)=>attempted(index)))return glossary;
   const words=new Map();
   puzzles.forEach((mission,index)=>{
@@ -289,7 +304,7 @@ function vault(){
   const entries=vaultEntries(), locked=glossary.length-entries.length;
   return `<section class="panel pad"><div class="row"><h2 style="margin:0">Word Vault · Unit ${unit}</h2><span class="pill">${entries.length} unlocked · ${glossary.length} entries</span></div><p class="footnote"><span lang="en">Mission words unlock after their missions. Extra words unlock after the unit.</span> <span lang="zh-CN">完成对应关卡可解锁词汇；完成本单元后可查看补充词汇。</span></p>${locked?`<p class="footnote">${locked} locked / ${locked} 个未解锁</p>`:''}<input type="search" class="search" id="search" placeholder="Search unlocked words or Chinese meanings..." value="${esc(rt.query)}" aria-label="Search unlocked vocabulary" aria-controls="vault-results"><div class="vaultgrid" id="vault-results" aria-live="polite">${vaultCards(entries,rt.query)}</div></section>`;
 }
-function results(){const missed=Object.keys(state.mistakes).map(Number).filter(x=>state.mistakes[x]>0);return `<section class="panel pad"><div class="success-banner"><div style="font-size:57px">🏆</div><div class="eyebrow">UNIT ${unit} COMPLETE</div><h2>You're a Word Explorer!</h2><p>${puzzles.length} missions completed. / 本单元 ${puzzles.length} 关完成。</p><div class="stats" style="justify-content:center"><div class="pill">⭐ ${state.points} XP</div><div class="pill">✓ ${completeCount()} solved</div><div class="pill">📖 ${glossary.length} textbook terms</div></div></div><div class="divider"></div><h3>Words to revisit · 值得复习</h3>${missed.length?`<div class="recap">${missed.map(n=>`<button class="btn ghost small" data-action="jump" data-n="${n}">${esc(puzzles[n].word)} ↺</button>`).join('')}</div>`:'<p class="footnote">No mistakes recorded. Try again with fewer clues!</p>'}<div class="actions">${missed.length?'<a class="btn alt" href="review.html?mode=mistakes&amp;auto=1">↺ Review my mistakes</a>':''}<a class="btn" href="index.html">Explore other units</a><button class="btn alt" data-action="view" data-view="map">Replay missions</button><button class="btn ghost" data-action="view" data-view="vault">Open vocabulary</button></div></section>`}
+function results(){const missed=Object.keys(state.mistakes).map(Number).filter(x=>state.mistakes[x]>0);return `<section class="panel pad"><div class="success-banner"><div style="font-size:57px">🏆</div><div class="eyebrow">UNIT ${unit} COMPLETE</div><h2>You're a Word Explorer!</h2><p>${puzzles.length} missions completed. / 本单元 ${puzzles.length} 关完成。</p><div class="stats" style="justify-content:center"><div class="pill">✓ ${completeCount()} completed</div><div class="pill">📖 ${glossary.length} textbook terms</div></div></div><div class="divider"></div><h3>Words to revisit · 值得复习</h3>${missed.length?`<div class="recap">${missed.map(n=>`<button class="btn ghost small" data-action="jump" data-n="${n}">${esc(puzzles[n].word)} ↺</button>`).join('')}</div>`:'<p class="footnote">No mistakes recorded. Try again with fewer clues!</p>'}<div class="actions">${missed.length?'<a class="btn alt" href="review.html?mode=mistakes&amp;auto=1">↺ Review my mistakes</a>':''}<a class="btn" href="index.html">Explore other units</a><button class="btn alt" data-action="view" data-view="map">Replay missions</button><button class="btn ghost" data-action="view" data-view="vault">Open vocabulary</button></div></section>`}
 function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;
  if(entryUnavailable){
    $.innerHTML='<main class="container wq-page">'+window.WordQuestShell.header({home:true,unit})+
@@ -308,10 +323,7 @@ function mark(revealed=false){
  const n=state.current;
  const firstCompletion=!rt.practice&&state.completed[n]===undefined;
  if(firstCompletion){
-   const deduction=rt.tries*missionXP.miss;
-   const points=revealed?0:Math.max(missionXP.minimum,missionXP.base-rt.hint*missionXP.clue-deduction);
-   state.completed[n]=points;
-   state.points+=points;
+   state.completed[n]=revealed?'revealed':'solved';
    state.unlocked=Math.max(state.unlocked,n+1);
  }
  rt.answer=true;
@@ -319,11 +331,11 @@ function mark(revealed=false){
  if(!rt.practice){
    const saved=firstCompletion&&store(...progressFields);
    // Only a NEW original completion seeds FSRS. Replay and revisits do not
-   // create extra ratings or change original Mission XP / mistakes.
+   // create extra ratings or change original completion status / mistakes.
    if(saved&&firstCompletion&&window.WordQuestReviewMemory){
      try{
        window.WordQuestReviewMemory.seedFirstCompletion(localStorage,{
-         unit,index:n,word:puzzles[n].word,originalXP:state.completed[n],
+         unit,index:n,word:puzzles[n].word,outcome:state.completed[n],
          misses:state.mistakes[n]||0,finished:true,correct:!revealed,
          revealed:Boolean(revealed),wrongCount:rt.tries,hintsUsed:rt.hint
        },new Date());

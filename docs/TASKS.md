@@ -7,7 +7,7 @@ GitHub is the source of truth for issue scope and work status. This list breaks 
 - [ ] [#27](https://github.com/realnt/wordquest/issues/27): Confirm empty word checks show useful feedback without changing attempts, focus or saved state. [PR #32](https://github.com/realnt/wordquest/pull/32) proposes this slice; verify the current PR/merge state before continuing.
 - [ ] [#27](https://github.com/realnt/wordquest/issues/27): Agree the reset scope; test cancel and confirm using disposable saves. Check unaffected units, review records and voice settings separately.
 - [ ] [#27](https://github.com/realnt/wordquest/issues/27): Make Chinese help consistent across units, review and affected controls; verify on/off and reload without exposing answers.
-- [ ] [#27](https://github.com/realnt/wordquest/issues/27): Preserve or highlight wrong word-part selections and explain XP changes without rewriting older saved scores.
+- [ ] [#27](https://github.com/realnt/wordquest/issues/27): Preserve or highlight wrong word-part selections (XP requirements superseded by [#59](https://github.com/realnt/wordquest/issues/59)).
 - [ ] [#28](https://github.com/realnt/wordquest/issues/28): Combine repeated correct-answer explanations and keep Next reachable at a narrow width.
 - [ ] [#28](https://github.com/realnt/wordquest/issues/28): Mask unsolved vocabulary answers in the Vault and test search, keyboard and unlocked behavior.
 - [ ] [#28](https://github.com/realnt/wordquest/issues/28): Separate “nothing due” from “review finished”; make the next playable option visible.
@@ -15,7 +15,7 @@ GitHub is the source of truth for issue scope and work status. This list breaks 
 
 ## 2. Verify learning and release behavior
 
-- [ ] [#17](https://github.com/realnt/wordquest/issues/17): Start from legacy and new saves; finish Today, resume after reload, and replay without duplicate Mission XP or an extra rating.
+- [ ] [#17](https://github.com/realnt/wordquest/issues/17): Start from legacy and new saves; finish Today, resume after reload, and replay without duplicate ratings or altering learning state.
 - [ ] [#17](https://github.com/realnt/wordquest/issues/17): Record a real next-day recall check separately from fake-clock automation. Verify no-hint recall and the remembered threshold; do not treat CI as learner evidence.
 - [ ] [#14](https://github.com/realnt/wordquest/issues/14): Diagnose Cloudflare PR preview checks separately from GitHub Pages. Record host, commit, result and missing evidence.
 

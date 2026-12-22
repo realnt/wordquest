@@ -38,7 +38,7 @@ test('Vault search excludes both terms and translations of locked missions',asyn
   await page.locator('[data-action="part"][data-n="2"]').click();
   await page.locator('[data-action="part"][data-n="0"]').click();
   await page.locator('[data-action="check"]').click();
-  await expect(page.locator('.mission-xp')).toContainText('+100');
+  await expect(page.locator('.mission-xp')).toHaveCount(0);
   await page.locator('.wq-nav [data-view="vault"]').click();
   await expect(page.locator('#vault-results b')).toHaveText('windsurf');
   await search.fill('帆板');
@@ -49,15 +49,17 @@ test('Vault search excludes both terms and translations of locked missions',asyn
   await page.reload();
   await expect(page.locator('#vault-results b')).toHaveText('windsurf');
   await expect(page.locator('#vault-results')).not.toContainText('curious');
-  expect(JSON.parse(await storage(page,progressKey(1))).score).toBe(100);
+  const savedU1=JSON.parse(await storage(page,progressKey(1)));
+  expect(savedU1.completed['0']).toBe('solved');
+  expect('score' in savedU1).toBe(false);
 });
 
 test('Unit 1 Vault finds camp by its curated inflection only after Mission 9',async({page})=>{
   const key=progressKey(1),reviewKey='wordquest_review_v1';
   const saved=()=>Promise.all([storage(page,key),storage(page,reviewKey)]);
   const seed={
-    current:8,maxUnlocked:8,earned:Object.fromEntries(Array.from({length:8},(_,i)=>[i,100])),
-    misses:{},score:800,zh:false,view:'vault'
+    schema:2,current:8,maxUnlocked:8,completed:Object.fromEntries(Array.from({length:8},(_,i)=>[i,'solved'])),
+    misses:{},zh:false,view:'vault'
   };
   await page.goto('/unit1.html');
   await page.evaluate(([k,data])=>localStorage.setItem(k,JSON.stringify(data)),[key,seed]);
@@ -80,7 +82,7 @@ test('Unit 1 Vault finds camp by its curated inflection only after Mission 9',as
   await page.locator('.wq-nav [data-view="play"]').click();
   await expect(page.locator('.stage-title .eyebrow')).toHaveText('MISSION 9 / 23');
   await page.locator('[data-action="choose"][data-n="1"]').click();
-  await expect(page.locator('.mission-xp')).toContainText('+100');
+  await expect(page.locator('.feedback')).toContainText('Discovery unlocked!');
   await page.locator('.wq-nav [data-view="vault"]').click();
   await search.fill('');
   await expect(cards).toHaveCount(8);
@@ -102,23 +104,25 @@ test('Unit 1 Vault finds camp by its curated inflection only after Mission 9',as
   expect(await saved()).toEqual(after);
 });
 
-test('Vault respects legacy zero-XP completion and unlocks extra words after the unit',async({page})=>{
+test('Vault migrates legacy zero-XP completion to unknown and unlocks extra words after the unit',async({page})=>{
   await page.goto('/unit2.html');
   const key=progressKey(2);
-  const legacy=await page.evaluate(({key})=>{
+  await page.evaluate(({key})=>{
     const record={current:0,unlocked:1,completed:{0:0},mistakes:{0:3},points:0,zh:false,tab:'vault'};
-    const raw=JSON.stringify(record);
-    localStorage.setItem(key,raw);
-    return raw;
+    localStorage.setItem(key,JSON.stringify(record));
   },{key});
   await page.reload();
   await expect(page.locator('#vault-results b')).toHaveText('weak');
   await expect(page.locator('#vault-results')).not.toContainText('honest');
   await expect(page.locator('#vault-results')).not.toContainText('radio');
-  expect(await storage(page,key)).toBe(legacy);
+  const migrated=JSON.parse(await storage(page,key));
+  expect(migrated.schema).toBe(2);
+  expect(migrated.completed).toEqual({0:'unknown'});
+  expect(migrated.mistakes).toEqual({0:3});
+  expect('points' in migrated).toBe(false);
   await page.evaluate(({key})=>{
     const data=JSON.parse(localStorage.getItem(key));
-    data.completed=Object.fromEntries(Array.from({length:17},(_,i)=>[i,0]));
+    data.completed=Object.fromEntries(Array.from({length:17},(_,i)=>[i,'unknown']));
     localStorage.setItem(key,JSON.stringify(data));
   },{key});
   await page.reload();
@@ -127,15 +131,15 @@ test('Vault respects legacy zero-XP completion and unlocks extra words after the
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-test('Unit 1: replay word-building and protect earned XP',async({page})=>{
+test('Unit 1: replay word-building and protect saved completion state',async({page})=>{
   await page.goto('/unit1.html');
   await page.locator('[data-action="part"][data-n="2"]').click();
   await page.locator('[data-action="part"][data-n="0"]').click();
   await page.locator('[data-action="check"]').click();
   await expect(page.locator('.feedback')).toBeVisible();
   const original=await storage(page,progressKey(1));
-  expect(JSON.parse(original).earned['0']).toBe(100);
-  await expect(page.locator('.mission-xp')).toContainText('+100 Mission XP · First try, no clues');
+  expect(JSON.parse(original).completed['0']).toBe('solved');
+  await expect(page.locator('.mission-xp')).toHaveCount(0);
   await page.locator('[data-action="replay"]').click();
   await expect(page.locator('.practice-note').first()).toBeVisible();
   await expect(page.locator('[data-action="part"][data-n="2"]')).toBeEnabled();
@@ -175,33 +179,33 @@ test('empty word build in a mission prompts without spending a try or moving foc
   await expect(prompt).toBeEmpty();
   await page.locator('[data-action="part"][data-n="0"]').click();
   await check.click();
-  await expect(page.locator('.mission-xp')).toContainText('+100');
-  expect(JSON.parse(await storage(page,progressKey(1))).earned['0']).toBe(100);
+  await expect(page.locator('.mission-xp')).toHaveCount(0);
+  expect(JSON.parse(await storage(page,progressKey(1))).completed['0']).toBe('solved');
   await page.locator('[data-action="replay"]').click();
   await check.click();
   await expect(prompt).toBeVisible();
-  expect(JSON.parse(await storage(page,progressKey(1))).earned['0']).toBe(100);
+  expect(JSON.parse(await storage(page,progressKey(1))).completed['0']).toBe('solved');
 });
 
-test('Unit 2: retry choice, reveal solution and maintain original score',async({page})=>{
+test('Unit 2: retry choice, reveal solution and maintain original completion state',async({page})=>{
   await page.goto('/unit2.html');
   await page.locator('[data-action="choose"][data-n="0"]').click();
-  await expect(page.locator('.mission-xp')).toContainText('+100');
-  const earned=await storage(page,progressKey(2));
-  expect(JSON.parse(earned).points).toBe(100);
+  await expect(page.locator('.mission-xp')).toHaveCount(0);
+  const saved=await storage(page,progressKey(2));
+  expect(JSON.parse(saved).completed['0']).toBe('solved');
   await page.locator('[data-action="replay"]').click();
   await expect(page.locator('.practice-note').first()).toBeVisible();
   await page.locator('[data-action="choose"][data-n="1"]').click();
-  expect(await storage(page,progressKey(2))).toBe(earned);
+  expect(await storage(page,progressKey(2))).toBe(saved);
   await page.locator('[data-action="choose"][data-n="0"]').click();
   await expect(page.locator('.feedback')).toContainText('Practice complete');
-  expect(await storage(page,progressKey(2))).toBe(earned);
+  expect(await storage(page,progressKey(2))).toBe(saved);
   await page.locator('[data-action="replay"]').click();
   await page.locator('[data-action="choose"][data-n="1"]').click();
   await expect(page.locator('[data-action="choose"][data-n="1"]')).toBeDisabled();
   await page.locator('[data-action="choose"][data-n="2"]').click();
   await page.locator('[data-action="choose"][data-n="0"]').click();
-  expect(await storage(page,progressKey(2))).toBe(earned);
+  expect(await storage(page,progressKey(2))).toBe(saved);
 });
 
 test('voice settings remain compact and preferences persist',async({page})=>{
@@ -254,8 +258,8 @@ test('learning integrity: stable choices, no map spoilers, fair retries',async({
  await expect(page.locator('.maptile').first()).not.toContainText('weak');
  await page.locator('.wq-nav [data-view="play"]').click();
  await page.locator('[data-action="choose"][data-n="0"]').click();
- await expect(page.locator('.mission-xp')).toContainText('+55');
- expect(JSON.parse(await storage(page,progressKey(2))).completed['0']).toBe(55);
+ await expect(page.locator('.mission-xp')).toHaveCount(0);
+ expect(JSON.parse(await storage(page,progressKey(2))).completed['0']).toBe('solved');
  await page.locator('.wq-nav [data-view="map"]').click();
  await expect(page.locator('.maptile').first()).toContainText('weak');
 });
@@ -266,7 +270,7 @@ for(const name of ['index.html','unit1.html','unit2.html','unit3.html','unit4.ht
  });
 }
 
-test('Mission XP explains wrong tries and clues without awarding points again', async ({page})=>{
+test('First solve records learning state without XP and Replay leaves saved state untouched', async ({page})=>{
   await page.goto('/unit2.html');
   const note=page.locator('.mission-xp');
   const choose=n=>page.locator('[data-action="choose"][data-n="'+n+'"]').click();
@@ -274,13 +278,14 @@ test('Mission XP explains wrong tries and clues without awarding points again', 
   await page.locator('[data-action="hint"]').click();
   await expect(note).toHaveCount(0);
   await choose(0);
-  await expect(note).toContainText('+55 Mission XP');
-  await expect(note).toContainText('100 − 25 (1 miss) − 20 (1 clue)');
-  await expect(note.locator('[lang="zh-CN"]')).toHaveCount(0);
-  await page.locator('[data-action="zh"]').first().click();
-  await expect(note.locator('[lang="zh-CN"]')).toContainText('答错 1 次，使用 1 次提示');
+  await expect(page.locator('.feedback')).toContainText('Discovery unlocked!');
+  await expect(note).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/\bXP\b/);
   const saved=await storage(page,progressKey(2));
-  expect(JSON.parse(saved).points).toBe(55);
+  const parsed=JSON.parse(saved);
+  expect(parsed.completed['0']).toBe('solved');
+  expect(parsed.mistakes['0']).toBe(1);
+  expect('points' in parsed).toBe(false);
   await page.locator('[data-action="replay"]').click();
   await choose(0);
   await expect(page.locator('.feedback')).toContainText('Practice complete');
@@ -292,35 +297,20 @@ test('Mission XP explains wrong tries and clues without awarding points again', 
   expect(await storage(page,progressKey(2))).toBe(saved);
 });
 
-test('Mission XP shows the minimum for a difficult solve', async ({page})=>{
-  await page.goto('/unit1.html');
-  const part=n=>page.locator('[data-action="part"][data-n="'+n+'"]').click();
-  const check=()=>page.locator('[data-action="check"]').click();
-  for(let i=0;i<2;i++){
-    await part(0);
-    await check();
-    await page.locator('[data-action="hint"]').click();
-  }
-  await part(2);
-  await part(0);
-  await check();
-  const note=page.locator('.mission-xp');
-  await expect(note).toContainText('+20 Mission XP');
-  await expect(note).toContainText('100 − 50 (2 misses) − 40 (2 clues)');
-  await expect(note).toContainText('20 XP minimum');
-  expect(JSON.parse(await storage(page,progressKey(1))).earned[0]).toBe(20);
-});
-
-test('Mission XP does not award the minimum on Reveal', async ({page})=>{
+test('Reveal unlocks next mission and records revealed state without XP', async ({page})=>{
   await page.goto('/unit1.html');
   for(let i=0;i<3;i++){
     await page.locator('[data-action="part"][data-n="0"]').click();
     await page.locator('[data-action="check"]').click();
   }
   await page.locator('[data-action="reveal"]').click();
-  await expect(page.locator('.reveal-note')).toContainText('No XP this time');
+  await expect(page.locator('.reveal-note')).toContainText('Solution revealed');
+  await expect(page.locator('.reveal-note')).not.toContainText('XP');
   await expect(page.locator('.mission-xp')).toHaveCount(0);
-  expect(JSON.parse(await storage(page,progressKey(1))).earned[0]).toBe(0);
+  const saved=JSON.parse(await storage(page,progressKey(1)));
+  expect(saved.completed['0']).toBe('revealed');
+  expect(saved.maxUnlocked).toBe(1);
+  expect('score' in saved || 'earned' in saved).toBe(false);
 });
 
 for(const unit of [1,2]){
@@ -344,11 +334,11 @@ for(const unit of [1,2]){
   }else await page.locator('[data-action="choose"][data-n="1"]').click();
   await expect(page.locator('.attempt-warning')).toBeVisible();
   await solve(page);
-  await expect(page.locator('.mission-xp')).toContainText('+75');
+  await expect(page.locator('.feedback')).toContainText('Discovery unlocked!');
   const before=await read(),beforeReview=await storage(page,review);
-  const earned=legacy?'earned':'completed',misses=legacy?'misses':'mistakes',
-   score=legacy?'score':'points',unlocked=legacy?'maxUnlocked':'unlocked';
-  expect(before[score]).toBe(75);
+  const misses=legacy?'misses':'mistakes',unlocked=legacy?'maxUnlocked':'unlocked';
+  expect(before.completed['0']).toBe('solved');
+  expect('score' in before || 'points' in before || 'earned' in before).toBe(false);
   expect(beforeReview).toBeTruthy();
   await b.locator('.wq-nav [data-view="vault"]').click();
   await expect(b.locator('#search')).toBeVisible();
@@ -356,7 +346,7 @@ for(const unit of [1,2]){
   await expect(b.locator('.maptile[data-n="1"]')).toBeEnabled();
   await b.locator('.sidebar [data-action="zh"]').click();
   await expect(b.locator('.sidebar [data-action="zh"]')).toContainText('中文辅助 ON');
-  for(const field of [earned,misses,score,unlocked]){
+  for(const field of ['completed',misses,unlocked]){
    expect((await read())[field]).toEqual(before[field]);
   }
   const unrelated='{"unchanged":true}';
@@ -377,31 +367,30 @@ for(const unit of [1,2]){
   await page.locator('.wq-nav [data-view="vault"]').click();
   await expect(page.locator('#search')).toBeVisible();
   const after=await read();
-  expect(after[earned]).toEqual({});
+  expect(after.completed).toEqual({});
   expect(after[misses]).toEqual({});
-  expect(after[score]).toBe(0);
+  expect('score' in after || 'points' in after || 'earned' in after).toBe(false);
   expect(after[unlocked]).toBe(0);
   expect(await storage(page,other)).toBe(unrelated);
   expect(await storage(page,review)).toBe(beforeReview);
  });
 }
 
-test('same mission answered in two tabs earns XP and seeds review only once',async({page,context})=>{
+test('same mission answered in two tabs records completion and seeds review only once',async({page,context})=>{
  const b=await context.newPage(),key=progressKey(2);
  await Promise.all([page.goto('/unit2.html'),b.goto('/unit2.html')]);
  expect(await page.evaluate(()=>Boolean(navigator.locks))).toBe(true);
  await Promise.all([page,b].map(p=>p.locator('[data-action="choose"][data-n="0"]').click()));
  for(const tab of [page,b])await expect(tab.locator('.feedback')).toBeVisible();
  const save=JSON.parse(await storage(page,key));
- expect(save.completed).toEqual({0:100});
- expect(save.points).toBe(100);
+ expect(save.completed).toEqual({0:'solved'});
+ expect('points' in save).toBe(false);
  expect(save.unlocked).toBe(1);
- expect((await Promise.all([page,b].map(p=>p.locator('.mission-xp').count()))).reduce((a,b)=>a+b)).toBe(1);
  const review=JSON.parse(await storage(page,'wordquest_review_v1'));
  expect(Object.keys(review.cards)).toEqual(['u2:m0']);
 });
 
-test('rejected unit progress write leaves XP unchanged and allows a retry',async({page})=>{
+test('rejected unit progress write leaves storage unchanged and allows a retry',async({page})=>{
  const key=progressKey(2);
  await page.addInitScript(progress=>{
   const native=Storage.prototype.setItem;
@@ -422,14 +411,14 @@ test('rejected unit progress write leaves XP unchanged and allows a retry',async
  expect(await storage(page,key)).toBeNull();
  expect(await storage(page,'wordquest_review_v1')).toBeNull();
  await answer.click();
- await expect(page.locator('.mission-xp')).toContainText('+100');
+ await expect(page.locator('.feedback')).toContainText('Discovery unlocked!');
  await expect(page.getByRole('alert')).toHaveCount(0);
- expect(JSON.parse(await storage(page,key)).points).toBe(100);
+ expect(JSON.parse(await storage(page,key)).completed['0']).toBe('solved');
 });
 
-test('a persistently full unit store permits browsing but not scoring or reset',async({page})=>{
+test('a persistently full unit store permits browsing but not saving or reset',async({page})=>{
  const key=progressKey(2);
- const before=JSON.stringify({current:0,unlocked:1,completed:{0:100},mistakes:{},points:100,tab:'play',zh:false});
+ const before=JSON.stringify({schema:2,current:0,unlocked:1,completed:{0:'solved'},mistakes:{},tab:'play',zh:false});
  await page.addInitScript(({key,before})=>{
   const native=Storage.prototype.setItem;
   native.call(localStorage,key,before);
@@ -462,7 +451,7 @@ test('a persistently full unit store permits browsing but not scoring or reset',
  expect(await storage(page,'wordquest_review_v1')).toBeNull();
 });
 
-test('Vault rereads progress in another tab without writing over XP or review',async({page,context})=>{
+test('Vault rereads progress in another tab without writing over completion or review',async({page,context})=>{
   const second=await context.newPage();
   await Promise.all([page.goto('/unit1.html'),second.goto('/unit1.html')]);
   const vault=tab=>tab.locator('.wq-nav [data-view="vault"]');
@@ -474,12 +463,12 @@ test('Vault rereads progress in another tab without writing over XP or review',a
   await page.locator('[data-action="part"][data-n="2"]').click();
   await page.locator('[data-action="part"][data-n="0"]').click();
   await page.locator('[data-action="check"]').click();
-  await expect(page.locator('.mission-xp')).toContainText('+100');
+  await expect(page.locator('.feedback')).toContainText('Discovery unlocked!');
   const key=progressKey(1),review='wordquest_review_v1';
   const savedReview=await storage(page,review);
   const saved=JSON.parse(await storage(page,key));
-  expect(saved.score).toBe(100);
-  expect(saved.earned).toEqual({0:100});
+  expect('score' in saved || 'earned' in saved).toBe(false);
+  expect(saved.completed).toEqual({0:'solved'});
   expect(Object.keys(JSON.parse(savedReview).cards)).toEqual(['u1:m0']);
   await second.locator('.wq-nav [data-view="map"]').click();
   await expect(second.locator('.maptile[data-n="1"]')).toBeEnabled();

@@ -14,7 +14,6 @@
 })(typeof globalThis === 'object' ? globalThis : this, function (core, scheduler) {
   'use strict';
   if (!core || !scheduler) throw new Error('Review core and scheduler must load first');
-  const BONUS_XP = 25;
   const RECOVERY_WINDOW_MS = 12 * 60 * 60 * 1000;
   const REMEMBERED_WAIT_MS = 24 * 60 * 60 * 1000;
   const has = (obj,key) => Object.prototype.hasOwnProperty.call(obj,key);
@@ -24,26 +23,78 @@
     const d = new Date(value);
     return Number.isFinite(d.getTime()) ? d : null;
   }
-  function validState(v) {
+  function validStateV2(v) {
     return object(v) && v.schema === core.SCHEMA && object(v.cards) &&
       (v.session === null || object(v.session)) &&
-      object(v.bonus) && object(v.bonus.awardedByWord) &&
-      Number.isSafeInteger(v.bonus.total) && v.bonus.total >= 0 &&
       (!has(v,'attempts') || object(v.attempts)) &&
       (!has(v,'mistakesSession') || v.mistakesSession === null || object(v.mistakesSession));
+  }
+  function validStateV1(v) {
+    return object(v) && v.schema === core.LEGACY_SCHEMA && object(v.cards) &&
+      (v.session === null || object(v.session)) &&
+      (!has(v,'bonus') || (object(v.bonus) && object(v.bonus.awardedByWord) &&
+        Number.isSafeInteger(v.bonus.total) && v.bonus.total >= 0)) &&
+      (!has(v,'attempts') || object(v.attempts)) &&
+      (!has(v,'mistakesSession') || v.mistakesSession === null || object(v.mistakesSession));
+  }
+  function validOutcome(v) {
+    return v === core.OUTCOMES.solved || v === core.OUTCOMES.revealed || v === core.OUTCOMES.unknown;
+  }
+  function migrateCard(card) {
+    if (!object(card)) return card;
+    const next = {...card};
+    const initialOutcome = validOutcome(next.initialOutcome)
+      ? next.initialOutcome
+      : (next.revealedForZero === true
+          ? core.OUTCOMES.revealed
+          : (typeof next.originalXP === 'number' && Number.isFinite(next.originalXP) && next.originalXP > 0
+              ? core.OUTCOMES.solved
+              : core.OUTCOMES.unknown));
+    delete next.originalXP;
+    delete next.revealedForZero;
+    next.initialOutcome = initialOutcome;
+    return next;
+  }
+  function migrateState(v) {
+    const next = {...v};
+    delete next.bonus;
+    const cards = {};
+    for (const [id, card] of Object.entries(v.cards)) {
+      cards[id] = migrateCard(card);
+    }
+    return {
+      ...next,
+      schema: core.SCHEMA,
+      cards,
+      attempts: v.attempts || {},
+      mistakesSession: v.mistakesSession || null
+    };
   }
   function read(storage) {
     let raw;
     try { raw = storage.getItem(core.REVIEW_KEY); }
     catch (_) { return { ok:false, reason:'storage-unavailable' }; }
-    if (raw == null) return {ok:true, state:{...core.emptyReviewState(),attempts:{},
+    if (raw == null) return {ok:true, migrated:false, state:{...core.emptyReviewState(),attempts:{},
       mistakesSession:null}};
     let state;
     try { state = JSON.parse(raw); }
     catch (_) { return {ok:false, reason:'corrupt-review-data'}; }
-    if (!validState(state)) return {ok:false, reason:'unsupported-or-corrupt-review-data'};
-    return {ok:true, state:{...state, attempts:state.attempts || {},
-      mistakesSession:state.mistakesSession || null}};
+    if (validStateV2(state)) {
+      return {ok:true, migrated:false, state:{...state, attempts:state.attempts || {},
+        mistakesSession:state.mistakesSession || null}};
+    }
+    if (validStateV1(state)) {
+      return {ok:true, migrated:true, state:migrateState(state)};
+    }
+    return {ok:false, reason:'unsupported-or-corrupt-review-data'};
+  }
+  function migrate(storage) {
+    const snapshot = read(storage);
+    if (!snapshot.ok) return {ok:false, saved:false, reason:snapshot.reason};
+    if (!snapshot.migrated) return {ok:true, saved:false, reason:'already-migrated', state:snapshot.state};
+    try { storage.setItem(core.REVIEW_KEY, JSON.stringify(snapshot.state)); }
+    catch (_) { return {ok:false, saved:false, reason:'storage-write-failed'}; }
+    return {ok:true, saved:true, state:snapshot.state};
   }
   function transact(storage, operation) {
     const snapshot = read(storage);
@@ -56,13 +107,13 @@
     catch (_) { return {ok:false, saved:false, reason:'storage-write-failed'}; }
     return {ok:true, saved:true, state:output.state, ...output.details};
   }
-  function normalizeCandidate({unit,index,word,originalXP,misses=0}) {
+  function normalizeCandidate({unit,index,word,outcome=core.OUTCOMES.unknown,misses=0}) {
     const id = core.missionId(unit,index);
     const key = core.wordKey(word);
-    if (!key || typeof originalXP !== 'number' || !Number.isFinite(originalXP) ||
-        originalXP < 0 || !Number.isInteger(misses) || misses < 0)
+    if (!key || !Number.isInteger(misses) || misses < 0)
       throw new TypeError('Invalid completed mission');
-    return {id,wordKey:key,originalXP,misses};
+    const cleanOutcome = validOutcome(outcome) ? outcome : core.OUTCOMES.unknown;
+    return {id,wordKey:key,initialOutcome:cleanOutcome,misses};
   }
   function prepare(state,now) {
     const cards = {...state.cards}, recovered = [];
@@ -92,14 +143,16 @@
     const candidate = normalizeCandidate(input);
     const rating = core.gradeAttempt(input);
     if (!rating) return {ok:false,reason:'unfinished-attempt'};
+    const initialOutcome = input.revealed
+      ? core.OUTCOMES.revealed
+      : (input.correct ? core.OUTCOMES.solved : candidate.initialOutcome);
     return transact(storage,state=>{
       if (has(state.cards,candidate.id)) return {changed:false,reason:'already-seeded'};
       const result = scheduler.next(null,now,rating);
-      const card = {...candidate,fsrs:result.card,due:result.card.due,
+      const card = {...candidate,initialOutcome,fsrs:result.card,due:result.card.due,
         firstSeenAt:now.toISOString(),lastReviewAt:now.toISOString(),
         lastRatedLocalDay:core.localDay(now),lastIndependentRecallAt:null,
-        remembered:false,revealedForZero:!!input.revealed && candidate.originalXP===0,
-        reviewCount:0,lastLog:result.log};
+        remembered:false,reviewCount:0,lastLog:result.log};
       return {changed:true,state:{...state,cards:{...state.cards,[candidate.id]:card},
         lastObservedAt:now.toISOString()}};
     });
@@ -183,12 +236,12 @@
         return {changed:false,reason:'already-rated-today'};
       if(ratedToday && input.mode==='mistakes'){
         // Useful same-day mistake practice is allowed, but cannot create a
-        // second FSRS rating, "remembered" evidence or Review XP.
+        // second FSRS rating or "remembered" evidence.
         const attempts={...state.attempts,[input.attemptId]:{
           id:candidate.id,rating,at:now.toISOString(),practiceOnly:true}};
         return {changed:true,state:{...state,mistakesSession:nextMistakesSession,
           attempts,lastObservedAt:now.toISOString()},details:{
-            rating,earnedReviewXP:0,practiceOnly:true,recovered}};
+            rating,practiceOnly:true,recovered}};
       }
       const previousFSRS = prev && scheduler.hydrate(prev.fsrs) ? prev.fsrs : null;
       const result = scheduler.next(previousFSRS,now,rating);
@@ -197,20 +250,13 @@
       const delayed = now.getTime() - first.getTime() >= REMEMBERED_WAIT_MS;
       const independentlyRecalled = delayed && rating === 'Good';
       const remembered = independentlyRecalled && result.card.stability >= 7;
-      const key = candidate.wordKey, bonus=state.bonus;
-      const eligibleBonus = !!(prev && prev.revealedForZero) &&
-        independentlyRecalled && !has(bonus.awardedByWord,key);
-      const nextBonus = eligibleBonus ? {
-        awardedByWord:{...bonus.awardedByWord,[key]:{at:now.toISOString(),
-          sourceMission:candidate.id,amount:BONUS_XP}},
-        total:bonus.total+BONUS_XP
-      } : bonus;
       const card={...candidate,
+        initialOutcome:(prev && validOutcome(prev.initialOutcome))?prev.initialOutcome:candidate.initialOutcome,
         fsrs:result.card,due:result.card.due,firstSeenAt:first.toISOString(),
         lastReviewAt:now.toISOString(),lastRatedLocalDay:core.localDay(now),
         lastIndependentRecallAt:independentlyRecalled?now.toISOString():
           (prev && prev.lastIndependentRecallAt)||null,
-        remembered,revealedForZero:!!(prev && prev.revealedForZero),
+        remembered,
         reviewCount:(prev && prev.reviewCount||0)+1,
         clockCorrections:(prev && prev.clockCorrections||0),
         lastLog:result.log
@@ -219,10 +265,10 @@
         id:candidate.id,rating,at:now.toISOString()}};
       return {changed:true,state:{...state,cards:{...state.cards,[candidate.id]:card},
         session:nextSession,mistakesSession:nextMistakesSession,
-        attempts,bonus:nextBonus,lastObservedAt:now.toISOString()},
-      details:{rating,earnedReviewXP:eligibleBonus?BONUS_XP:0,recovered}};
+        attempts,lastObservedAt:now.toISOString()},
+      details:{rating,recovered}};
     });
   }
-  return Object.freeze({BONUS_XP,read,seedFirstCompletion,startToday,
+  return Object.freeze({read,migrate,seedFirstCompletion,startToday,
     startMistakes,recordReview});
 });

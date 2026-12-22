@@ -33,7 +33,7 @@
    const eligible=new Set(all.map(c=>c.id));
    const remembered=Object.entries(s.cards).filter(([id,card])=>
      eligible.has(id)&&card&&card.remembered).length;
-   return {remembered,bonus:s.bonus.total,today:todaySession(s).ids.length-
+   return {remembered,today:todaySession(s).ids.length-
      todaySession(s).cursor, mistakes:data.missed(all).length};
  }
  function wordText(en,cn,id){
@@ -90,7 +90,7 @@
      ?memory.startToday(localStorage,all,new Date())
      :memory.startMistakes(localStorage,all,new Date());
    if(!r.ok){error='Review progress cannot be saved ('+r.reason+
-     '). Your existing mission scores are safe.';stage='overview';}
+     '). Your existing mission progress is safe.';stage='overview';}
    else stage='session';
    draw();window.scrollTo({top:0,behavior:'smooth'});
  }
@@ -112,18 +112,18 @@
  function overview(s){
    const stats=summaryStats(s);
    return `<section class="panel pad review-landing"><h2>Keep your discoveries alive</h2>`+
-     `<p class="footnote">Your mission XP and review progress are separate. Each review opens the question again.</p>`+
+     `<p class="footnote">Your mission progress and review schedule are separate. Each review opens the question again.</p>`+
      `<div class="review-statgrid">`+
      `<div><strong>`+stats.today+`</strong><span>Today's words</span></div>`+
      `<div><strong>`+stats.remembered+`</strong><span>Remembered · 已记住</span></div>`+
-     `<div><strong>`+stats.bonus+`</strong><span>Review XP</span></div></div>`+
+     `<div><strong>`+stats.mistakes+`</strong><span>Mistakes · 错题</span></div></div>`+
      `<div class="review-start-grid"><div class="review-start-card"><h3>📅 Today's practice</h3>`+
      `<p>Up to five due words each local day. Unfinished words come first.</p>`+
      `<button class="btn" data-action="begin-today">`+
      (stats.today?'Start / Resume · '+stats.today:'View today’s practice')+
      `</button></div>`+
      `<div class="review-start-card"><h3>↺ Review my mistakes</h3>`+
-     `<p>Retry completed missions that once had wrong answers. Your old XP never changes.</p>`+
+     `<p>Retry completed missions that once had wrong answers. Your mission history stays safe.</p>`+
      `<button class="btn alt" data-action="begin-mistakes">Review mistakes · `+
      stats.mistakes+`</button></div></div>`+missionReturn(true)+
      `<p class="sidefoot">Remembered means you recalled a word on a later day without a hint and FSRS estimates ≥ 7-day stability. It can change after mistakes.</p>`+
@@ -142,7 +142,7 @@
    return `<section class="panel pad review-finish"><h2>`+title+
      ` · <span lang="zh-CN">`+titleZh+`</span></h2><p>`+detail+
      ` <span lang="zh-CN">`+detailZh+`</span></p>`+
-     (completed?`<p class="footnote">Mission XP is unchanged. <span lang="zh-CN">关卡 XP 保持不变。</span></p>`:'')+
+     (completed?`<p class="footnote">Mission history is unchanged. <span lang="zh-CN">闯关记录保持不变。</span></p>`:'')+
      `<div class="actions"><button class="btn" data-action="exit">Review overview</button>`+
      (mode==='today'&&!completed?missionReturn():'')+
      `<a class="btn ghost" href="index.html">All units</a></div></section>`;
@@ -172,7 +172,7 @@
      `</div>`:'';
    return `<section class="panel pad">`+info+
      `<div class="stage-title"><div class="eyebrow">UNIT `+p.unit+` · MISSION `+
-     (p.index+1)+`</div><span class="pill">Review · no Mission XP</span></div>`+
+     (p.index+1)+`</div><span class="pill">Review · 复习</span></div>`+
      `<h2 class="mission-title">`+esc(p.title)+`</h2>`+
      (zh&&p.titleZh?`<div class="cn-title" lang="zh-CN">`+esc(p.titleZh)+`</div>`:'')+
      `<div class="story"><div class="label">YOUR MISSION</div>`+
@@ -201,8 +201,6 @@
        `. Next review is scheduled automatically.</p>`;
    return `<section class="panel pad"><h2>✓ Discovery reviewed</h2>`+
      notice+
-     (r.earnedReviewXP?`<p class="review-bonus">✦ +`+r.earnedReviewXP+
-       ` Review XP — a one-time earn-back bonus!</p>`:'')+
      `<h3 class="mission-title">`+esc(p.word)+`</h3>`+
      `<div class="label">Explanation · 解题解释</div>`+
      wordText(p.explain,p.explainZh,'explained')+
@@ -309,5 +307,6 @@
    }
    if(action==='reveal'&&rt.tries>=3)submit(true);
  });
+ try{memory.migrate(localStorage);}catch(_){}
  if(args.get('auto')==='1')start(mode);else draw();
 })();
