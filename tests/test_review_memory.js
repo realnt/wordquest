@@ -224,3 +224,19 @@ test('same-day mistakes can be practiced but never double-rate FSRS',()=>{
 });
 
 console.log('FSRS persistence suite complete.');
+
+test('a stale review answer respects shared hint and wrong-attempt evidence exactly once',()=>{
+ for(const [tries,hint,expected] of [[0,1,'Hard'],[1,0,'Again'],[1,1,'Again']]){
+  const st=memory();
+  M.startToday(st,[candidate],now);
+  M.saveDraft(st,'today',candidate.id,{tries,hint,wrongChoices:tries?[1]:[]});
+  const stale={...word,...good,attemptId:'today:stale',mode:'today',wrongCount:0,hintsUsed:0};
+  const result=M.recordReview(st,stale,now);
+  assert.equal(result.rating,expected);
+  assert.equal(result.state.cards[candidate.id].reviewCount,1);
+  assert.equal(result.state.session.cursor,1);
+  const stored=st.getItem(C.REVIEW_KEY);
+  assert.equal(M.recordReview(st,stale,now).saved,false);
+  assert.equal(st.getItem(C.REVIEW_KEY),stored);
+ }
+});

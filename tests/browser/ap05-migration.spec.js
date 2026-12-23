@@ -158,3 +158,50 @@ test('In-progress wrong attempt and hint persist across refresh in mission and r
  await expect(page.locator('.review-note')).toContainText('FSRS result: Again');
 });
 
+
+test('reopening a completion never invents first-try evidence or changes review history',async({page})=>{
+ await page.goto('/unit2.html');
+ await page.locator('[data-action="hint"]').click();
+ await page.locator('[data-action="choose"][data-n="1"]').click();
+ await page.locator('[data-action="choose"][data-n="0"]').click();
+ await expect(page.locator('.attempt-summary')).toContainText('1 wrong try · 1 clue used');
+ await page.reload();
+ await expect(page.locator('.feedback')).toBeVisible();
+ await expect(page.locator('.attempt-summary')).toHaveCount(0);
+ await expect(page.locator('.feedback')).not.toContainText('First try');
+ for(const outcome of ['revealed','unknown']){
+  await page.evaluate(outcome=>{
+    const k='wordquest_g7u2_semester_v1', s=JSON.parse(localStorage.getItem(k));
+    s.completed[0]=outcome;s.zh=true;localStorage.setItem(k,JSON.stringify(s));
+  },outcome);
+  const before=await page.evaluate(()=>localStorage.getItem('wordquest_review_v1'));
+  await page.reload();
+  await expect(page.locator('.feedback h3')).toHaveText(outcome==='revealed'?'🔍 Solution unlocked':'✓ Mission completed');
+  await expect(page.locator('.feedback')).not.toContainText(/First try|一次通过|Nice reasoning/);
+  await expect(page.locator('.reveal-note')).toHaveCount(outcome==='revealed'?1:0);
+  expect(await page.evaluate(()=>localStorage.getItem('wordquest_review_v1'))).toBe(before);
+ }
+});
+
+test('two Today tabs share attempt evidence and cannot schedule a second rating',async({page,context})=>{
+ await page.goto('/index.html');
+ await page.evaluate(()=>localStorage.setItem('wordquest_g7u2_semester_v1',JSON.stringify({
+   schema:2,current:0,completed:{0:'solved'},unlocked:1,mistakes:{},tab:'play'
+ })));
+ const url='/review.html?mode=today&auto=1';
+ await page.goto(url);
+ const second=await context.newPage();await second.goto(url);
+ const correct='[data-action="choose"][data-n="0"]';
+ await expect(second.locator(correct)).toBeEnabled();
+ await page.locator('[data-action="hint"]').click();
+ await page.locator('[data-action="choose"][data-n="1"]').click();
+ await expect(page.locator('.attempt-warning')).toBeVisible();
+ await second.locator(correct).click();
+ await expect(second.locator('.review-note')).toContainText('FSRS result: Again');
+ const saved=await second.evaluate(()=>localStorage.getItem('wordquest_review_v1'));
+ const s=JSON.parse(saved);expect(s.cards['u2:m0'].lastLog.rating).toBe(1);
+ expect(s.session.cursor).toBe(1);expect(Object.keys(s.attempts)).toHaveLength(1);
+ await page.locator(correct).click();
+ await expect(page.getByRole('alert')).toContainText('another tab');
+ expect(await page.evaluate(()=>localStorage.getItem('wordquest_review_v1'))).toBe(saved);
+});

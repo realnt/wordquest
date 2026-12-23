@@ -224,11 +224,17 @@
       return {ok:false,reason:'invalid-attempt-id'};
     if (input.mode !== 'today' && input.mode !== 'mistakes')
       return {ok:false,reason:'invalid-review-mode'};
-    const rating = core.gradeAttempt(input);
-    if (!rating) return {ok:false,reason:'unfinished-attempt'};
+    if (!core.gradeAttempt(input)) return {ok:false,reason:'unfinished-attempt'};
     return transact(storage,raw=>{
       const {state,recovered}=prepare(raw,now);
       if (has(state.attempts,input.attemptId)) return {changed:false,reason:'already-rated'};
+      // A different tab may already have used help or missed on this item.
+      // Derive the rating from the same snapshot that advances the cursor.
+      const queue=input.mode==='today'?state.session:state.mistakesSession;
+      const draft=queue?.draft?.id===candidate.id?queue.draft:null;
+      const rating=core.gradeAttempt({...input,
+        wrongCount:Math.max(Number(input.wrongCount)||0,Number(draft?.tries)||0),
+        hintsUsed:Math.max(Number(input.hintsUsed)||0,Number(draft?.hint)||0)});
       const prev = has(state.cards,candidate.id) ? state.cards[candidate.id] : null;
       let nextSession=state.session;
       let nextMistakesSession=state.mistakesSession;

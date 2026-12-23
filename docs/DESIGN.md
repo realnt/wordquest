@@ -54,3 +54,5 @@ Storage is per origin and profile. Refresh, replay, review, deployment and unrel
 | Release | Check PR CI, exact merged commit, hosting proof and one live mission independently. See [README](../README.md#check-a-change). |
 
 See [current work](TASKS.md) for issue-specific acceptance and [handover](HANDOVER.md) for evidence already recorded.
+
+**Completion and review evidence.** A reopened mission shows the saved solved/revealed/unknown outcome; wrong/hint counts are not reconstructed from zeroed page state. On a later review, a hint or wrong answer recorded by another tab on the same queue item counts toward the single final rating. A stale control from a different review turn cannot move the current cursor. Updated pages use the same Web Lock for mission and review mutations where supported; legacy pages do not participate. An unscheduled legacy completion remains eligible for Today rather than receiving a fabricated historical rating.

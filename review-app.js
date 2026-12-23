@@ -147,6 +147,15 @@
      (mode==='today'&&!completed?missionReturn():'')+
      `<a class="btn ghost" href="index.html">All units</a></div></section>`;
  }
+ function turnKey(s){
+   return (mode==='today'?'today:'+s.day:'mistakes:'+s.token)+':'+s.cursor+':'+s.ids[s.cursor];
+ }
+ function syncDraft(d){
+   if(!d||d.id!==currentId)return;
+   rt.tries=Math.max(rt.tries,Number.isInteger(d.tries)?d.tries:0);
+   rt.hint=Math.max(rt.hint,Number.isInteger(d.hint)?d.hint:0);
+   if(Array.isArray(d.wrongChoices))rt.wrongChoices=[...new Set([...rt.wrongChoices,...d.wrongChoices])];
+ }
  function current(s){
    if(!allowedSession(s))return `<section class="panel pad"><h2>No review session</h2>`+
      `<p>Select a practice mode to begin.</p><button class="btn" data-action="exit">Review menu</button></section>`;
@@ -155,16 +164,15 @@
    if(!p||!candidate) return `<section class="panel pad"><h2>Content changed</h2>`+
      `<p>Review item is no longer available. Your saved data was not overwritten.</p>`+
      `<button class="btn" data-action="exit">Review overview</button></section>`;
-   if(currentId!==id){
+   if(currentId!==id||rt.turn!==turnKey(s)){
      rt=attempt();
      currentId=id;
      if(s.draft&&s.draft.id===id){
-       rt.tries=Number.isInteger(s.draft.tries)?s.draft.tries:0;
-       rt.hint=Number.isInteger(s.draft.hint)?s.draft.hint:0;
-       rt.wrongChoices=Array.isArray(s.draft.wrongChoices)?[...s.draft.wrongChoices]:[];
+       syncDraft(s.draft);
        rt.feedback=s.draft.feedback==='wrong'?'wrong':'';
      }
    }
+   rt.turn=turnKey(s);
    return question(p,candidate,s);
  }
  function question(p,c,s){
@@ -246,10 +254,9 @@
    const p=data.mission(currentId),candidate=byId.get(currentId),loaded=state();
    if(!p||!candidate||!loaded.ok){error='Review data unavailable.';draw();return;}
    const s=session(loaded.state);
-   if(!allowedSession(s)||s.ids[s.cursor]!==currentId){error='Session changed in another tab. Reload to continue.';draw();return;}
+   if(!allowedSession(s)||turnKey(s)!==rt.turn){error='Session changed in another tab. Reload to continue.';draw();return;}
    rt.busy=true;
-   const attemptId=(mode==='today'?'today:'+s.day:'mistakes:'+s.token)+
-     ':'+s.cursor+':'+currentId;
+   const attemptId=rt.turn;
    const outcome=memory.recordReview(localStorage,{...candidate,finished:true,
      correct:!revealed,revealed,wrongCount:rt.tries,hintsUsed:rt.hint,
      attemptId,mode},new Date());
@@ -276,8 +283,7 @@
    rt.feedback='wrong';
    rt.tries++;rt.selected=[];persistDraft();draw();
  }
- node.addEventListener('click',event=>{
-   const b=event.target.closest('[data-action]');if(!b)return;
+ function handle(b){
    const action=b.dataset.action,idx=Number(b.dataset.n);
    if(action==='begin-today'){start('today');return;}
    if(action==='begin-mistakes'){start('mistakes');return;}
@@ -288,6 +294,15 @@
      rt.revealed[b.dataset.id]=!rt.revealed[b.dataset.id];draw();return;
    }
    if(stage!=='session'||rt.answer||rt.busy)return;
+   const shared=state(), s=shared.ok&&session(shared.state);
+   if(!allowedSession(s)||turnKey(s)!==rt.turn){
+     error='The review changed in another tab. Check the current question.';
+     currentId=null;rt=attempt();draw();return;
+   }
+   syncDraft(s.draft);
+   // A previously enabled control may now be exhausted or already tried.
+   if((action==='hint'&&rt.hint>=2)||(['choose','check'].includes(action)&&rt.tries>=3)||
+      (action==='choose'&&rt.wrongChoices.includes(idx))){draw();return;}
    const p=data.mission(currentId);if(!p)return;
    if(action==='hint'){rt.hint=Math.min(2,rt.hint+1);persistDraft();draw();return;}
    if(action==='choose'){
@@ -318,6 +333,17 @@
      if(checkBuild(p))submit(false);else wrong();return;
    }
    if(action==='reveal'&&rt.tries>=3)submit(true);
+ }
+ function withProgressLock(run){
+   if(!navigator.locks?.request){run();return;}
+   // Use the mission writer's lock: seeding and reviewing share the same key.
+   navigator.locks.request('wordquest-unit-progress',{mode:'exclusive'},run).catch(()=>{
+     error='Could not access review progress. Reload and try again.';draw();
+   });
+ }
+ node.addEventListener('click',event=>{
+   const b=event.target.closest('[data-action]');if(!b)return;
+   withProgressLock(()=>{if(b.isConnected)handle(b);});
  });
- if(args.get('auto')==='1')start(mode);else draw();
+ if(args.get('auto')==='1')withProgressLock(()=>start(mode));else draw();
 })();
