@@ -2,7 +2,7 @@
 
 Word Quest helps students learn English vocabulary from the 2024 Shanghai 五四制 Grade 7 curriculum. Six units, 109 missions and 265 vocabulary and expression entries combine short stories, word-building, optional Chinese help, pronunciation and spaced practice.
 
-上海五四制七年级上册英语词汇练习。先闯关理解词义，再隔天主动回忆；经验值是游戏反馈，不代表已经记住。
+上海五四制七年级上册英语词汇练习。先闯关理解词义，再隔天主动回忆；按学习状态记录闯关与复习，不设经验值或积分。
 
 ## Play
 

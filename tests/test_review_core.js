@@ -28,14 +28,14 @@ test('word keys normalize spaces and case but not mission identity', () => {
 test('read Unit 1 legacy saves without changing original data', () => {
   const before = JSON.stringify(u1);
   const items = R.parseProgress(before, 1, 4);
-  assert.deepEqual(items.map(x => [x.id, x.originalXP, x.misses]),
-    [['u1:m0',100,0],['u1:m1',0,3],['u1:m2',40,1]]);
+  assert.deepEqual(items.map(x => [x.id, x.outcome, x.misses]),
+    [['u1:m0','solved',0],['u1:m1','unknown',3],['u1:m2','solved',1]]);
   assert.equal(JSON.stringify(u1), before);
 });
 test('read Unit 2–6 progress separately from Unit 1 schema', () => {
   const items = R.parseProgress(u2, 2, 3);
-  assert.deepEqual(items.map(x => [x.id, x.originalXP, x.misses]),
-    [['u2:m0',80,1],['u2:m2',0,0]]);
+  assert.deepEqual(items.map(x => [x.id, x.outcome, x.misses]),
+    [['u2:m0','solved',1],['u2:m2','unknown',0]]);
 });
 test('reject corrupt, missing and injected invalid mission records', () => {
   assert.deepEqual(R.parseProgress('{bad', 1, 2), []);
@@ -175,8 +175,8 @@ test('same attempt cannot advance twice, stale or out-of-order submissions ignor
 test('initial review state is versioned and distinct from original progress',()=>{
   const x=R.emptyReviewState();
   assert.equal(R.REVIEW_KEY,'wordquest_review_v1');
-  assert.equal(x.schema,1);
-  assert.equal(x.bonus.total,0);
+  assert.equal(x.schema,2);
+  assert.equal('bonus' in x,false);
   assert.deepEqual(x.cards,{});
 });
 console.log('Review foundation unit tests: 18 passed');

@@ -9,7 +9,7 @@
    let cards={},previous=null;
    try{
      const raw=JSON.parse(localStorage.getItem(core.REVIEW_KEY)||'null');
-     if(raw&&raw.schema===core.SCHEMA&&raw.cards&&
+     if(raw&&(raw.schema===core.SCHEMA||raw.schema===core.LEGACY_SCHEMA)&&raw.cards&&
         typeof raw.cards==='object'&&!Array.isArray(raw.cards)){
        cards=raw.cards;previous=raw.session;
      }

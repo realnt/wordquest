@@ -8,10 +8,10 @@ const stored=page=>page.evaluate(()=>Object.fromEntries(Object.entries(localStor
 const question=(page,n)=>expect(page.locator('.stage-title .eyebrow')).toContainText('MISSION '+n+' /');
 const option=page=>page.locator('.token:not([disabled]),.option:not([disabled])').first();
 const progress=(n,complete,view='vault')=>{
- const records=Object.fromEntries(Array.from({length:complete},(_,i)=>[i,i===2?0:100]));
- const score=Object.values(records).reduce((a,b)=>a+b,0),current=Math.max(0,complete-1);
- return n===1?{current,maxUnlocked:complete,earned:records,misses:{},score,view,zh:true,legacy:'keep'}
- :{current,unlocked:complete,completed:records,mistakes:{},points:score,tab:view,zh:true,legacy:'keep'};
+ const records=Object.fromEntries(Array.from({length:complete},(_,i)=>[i,i===2?'unknown':'solved']));
+ const current=Math.max(0,complete-1);
+ return n===1?{schema:2,current,maxUnlocked:complete,completed:records,misses:{},view,zh:true,legacy:'keep'}
+ :{schema:2,current,unlocked:complete,completed:records,mistakes:{},tab:view,zh:true,legacy:'keep'};
 };
 async function seed(page,units={},options={}){
  const raw=Object.fromEntries(Object.entries(units).map(([n,x])=>[unitKey(Number(n)),typeof x==='string'?x:JSON.stringify(x)]));
@@ -20,8 +20,7 @@ async function seed(page,units={},options={}){
    const review='wordquest_review_v1';
    const date=new Date(),day=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
    const session=options.emptyToday?{kind:'today',day,ids:[],cursor:0,results:[]}:null;
-   if(options.review)raw[review]=JSON.stringify({schema:1,cards:{},session,
-     bonus:{awardedByWord:{},total:0},lastObservedAt:null});
+   if(options.review)raw[review]=JSON.stringify({schema:2,cards:{},session,lastObservedAt:null});
    for(const [key,value] of Object.entries(raw))if(read.call(localStorage,key)===null)localStorage.setItem(key,value);
    if(options.denyUnit1)Storage.prototype.getItem=function(key){
      if(key==='wordquest_g7u1_v1')throw new DOMException('Synthetic denied read','SecurityError');
@@ -104,9 +103,10 @@ test('a genuine completion after entering stays on that mission after refresh; r
  await question(page,10);
  for(const n of [0,2])await page.locator('[data-action="part"][data-n="'+n+'"]').click();
  await page.locator('[data-action="check"]').click();
- await expect(page.locator('.mission-xp')).toContainText('+100 Mission XP');
+ await expect(page.locator('.feedback')).toBeVisible();
+ await expect(page.locator('.mission-xp')).toHaveCount(0);
  const saved=await stored(page);
- expect(JSON.parse(saved[unitKey(1)]).earned[9]).toBe(100);
+ expect(JSON.parse(saved[unitKey(1)]).completed[9]).toBe('solved');
  expect(Object.keys(JSON.parse(saved.wordquest_review_v1).cards)).toEqual(['u1:m9']);
  await page.reload();
  await question(page,10);

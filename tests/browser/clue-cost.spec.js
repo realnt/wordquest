@@ -13,15 +13,18 @@ async function showChinese(page){
  await expect(toggle).toHaveText('中文辅助 ON');
  await expect.poll(async()=>JSON.parse((await snapshot(page))[0])?.zh).toBe(true);
 }
-async function expectMissionAward(page,points){
- await expect(page.locator('.mission-xp')).toContainText('+'+points+' Mission XP');
+async function expectMissionSolved(page){
+ await expect(page.locator('.mission-xp')).toHaveCount(0);
+ await expect(page.locator('.feedback')).toContainText('Discovery unlocked!');
  await expect.poll(async()=>{
    const [game,memory]=await snapshot(page);
+   const parsed=JSON.parse(game);
    return {
-     points:JSON.parse(game)?.earned?.[0],
+     completed:parsed?.completed?.[0],
+     hasScore:'score' in (parsed||{})||'earned' in (parsed||{}),
      initialReviews:JSON.parse(memory)?.cards?.['u1:m0']?.reviewCount
    };
- }).toEqual({points,initialReviews:0});
+ }).toEqual({completed:'solved',hasScore:false,initialReviews:0});
 }
 async function solve(page){
  await tap(page,'part',2);
@@ -34,21 +37,24 @@ async function miss(page){
  await expect(page.locator('.attempt-warning')).toBeVisible();
 }
 
-for(const [clues,points] of [[0,100],[1,80],[2,60]]){
- test('Clue cost is visible before use; '+clues+' clue(s) still yield '+points+' XP',async({page})=>{
+for(const clues of [0,1,2]){
+ test('Clues show no XP cost and '+clues+' clue(s) still record solved learning state',async({page})=>{
    await page.goto('/unit1.html');
    if(clues===2)await showChinese(page);
    const before=await snapshot(page);
    const button=clue(page);
-   await expect(button).toHaveAccessibleName(/Give me a clue.*up to −20 XP/);
-   if(clues===2)await expect(button.locator('[lang="zh-CN"]')).toHaveText('（最多扣 20 XP）');
-   else await expect(button.locator('[lang="zh-CN"]')).toHaveCount(0);
+   await expect(button).toHaveAccessibleName('💡 Give me a clue');
+   await expect(button).not.toContainText('XP');
    if(clues>=1){
      await button.focus();
      await page.keyboard.press('Enter');
      await expect(page.locator('.hints .label')).toHaveText('CLUE 1');
-     await expect(button).toHaveAccessibleName(/Another clue.*up to −20 XP/);
-     expect(await snapshot(page)).toEqual(before);
+     await expect(button).toHaveAccessibleName('💡 Another clue');
+     await expect(button).not.toContainText('XP');
+     const [g1,r1]=await snapshot(page);
+     expect(JSON.parse(g1).drafts?.[0]?.hint).toBe(1);
+     expect(JSON.parse(g1).completed).toEqual({});
+     expect(r1).toBe(before[1]);
    }
    if(clues===2){
      await button.focus();
@@ -56,61 +62,52 @@ for(const [clues,points] of [[0,100],[1,80],[2,60]]){
      await expect(page.locator('.hints .label')).toHaveText('CLUE 2');
      await expect(button).toBeDisabled();
      await expect(button).not.toContainText('XP');
-     expect(await snapshot(page)).toEqual(before);
+     const [g2,r2]=await snapshot(page);
+     expect(JSON.parse(g2).drafts?.[0]?.hint).toBe(2);
+     expect(JSON.parse(g2).completed).toEqual({});
+     expect(r2).toBe(before[1]);
    }
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    await solve(page);
-   await expectMissionAward(page,points);
+   await expectMissionSolved(page);
    await expect(button).toHaveCount(0);
    const [game,memory]=await snapshot(page);
-   expect(JSON.parse(game).earned).toEqual({0:points});
+   expect(JSON.parse(game).completed).toEqual({0:'solved'});
    const cards=JSON.parse(memory).cards;
    expect(Object.keys(cards)).toEqual(['u1:m0']);
    expect(cards['u1:m0'].reviewCount).toBe(0);
+   expect(cards['u1:m0'].initialOutcome).toBe('solved');
  });
 }
 
-test('The next clue shows only the XP still at stake above the floor',async({page})=>{
+test('Clue buttons do not show any scoring deduction after misses or third miss',async({page})=>{
  await page.goto('/unit1.html');
  await showChinese(page);
- await tap(page,'hint');
- await miss(page);
- await miss(page);
- const button=clue(page);
- await expect(button).toHaveAccessibleName(/Another clue.*up to −10 XP/);
- await expect(button.locator('[lang="zh-CN"]')).toHaveText('（最多扣 10 XP）');
- const before=await snapshot(page);
- await tap(page,'hint');
- expect(await snapshot(page)).toEqual(before);
- await solve(page);
- await expect(page.locator('.mission-xp')).toContainText('+20 Mission XP');
- await expect(page.locator('.mission-xp')).toContainText('20 XP minimum');
-});
-
-test('Clue buttons do not show a scoring deduction after the third miss',async({page})=>{
- await page.goto('/unit1.html');
  for(let n=0;n<3;n++)await miss(page);
  await expect(clue(page)).toBeEnabled();
  await expect(clue(page)).not.toContainText('XP');
+ await expect(clue(page)).not.toContainText('扣');
  await tap(page,'hint');
  await expect(clue(page)).not.toContainText('XP');
  await tap(page,'reveal');
  await expect(page.locator('.feedback')).toContainText('Solution unlocked');
+ await expect(page.locator('.reveal-note')).toContainText('Solution revealed');
+ await expect(page.locator('.reveal-note')).not.toContainText('XP');
  const [game]=await snapshot(page);
- expect(JSON.parse(game).earned).toEqual({0:0});
+ expect(JSON.parse(game).completed).toEqual({0:'revealed'});
  await expect(page.locator('.mission-xp')).toHaveCount(0);
 });
 
-test('Replay clues are free and leave the original XP and review unchanged',async({page})=>{
+test('Replay clues show no XP copy and leave completion and review unchanged',async({page})=>{
  await page.goto('/unit1.html');
  await showChinese(page);
  await solve(page);
- await expectMissionAward(page,100);
+ await expectMissionSolved(page);
  const saved=await snapshot(page);
  await tap(page,'replay');
  const button=clue(page);
- await expect(button).toHaveAccessibleName(/Give me a clue.*no XP cost in practice/);
- await expect(button.locator('[lang="zh-CN"]')).toHaveText('（重玩不扣 XP）');
+ await expect(button).toHaveAccessibleName('💡 Give me a clue');
+ await expect(button).not.toContainText('XP');
  for(let n=0;n<2;n++)await tap(page,'hint');
  await expect(button).toBeDisabled();
  await expect(button).not.toContainText('XP');

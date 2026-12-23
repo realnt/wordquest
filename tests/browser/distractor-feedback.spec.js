@@ -44,7 +44,7 @@ test('Authored diagnosis follows the actual choice on retry and Chinese-help swi
  await expect(trouble).toBeDisabled();
  const [rawAfterFirst,reviewAfterFirst]=await snapshot(page);
  expect(JSON.parse(rawAfterFirst).misses).toEqual({3:1});
- expect(JSON.parse(rawAfterFirst).score).toBe(300);
+ expect('score' in JSON.parse(rawAfterFirst)).toBe(false);
  expect(reviewAfterFirst).toBeNull();
 
  await setChinese(page,true);
@@ -63,12 +63,13 @@ test('Authored diagnosis follows the actual choice on retry and Chinese-help swi
  expect(JSON.parse((await snapshot(page))[0]).misses).toEqual({3:2});
 
  await keys(page,choose(page,'curious'));
- await expect(page.locator('.mission-xp')).toContainText('+50 Mission XP');
+ await expect(page.locator('.feedback')).toBeVisible();
+ await expect(page.locator('.mission-xp')).toHaveCount(0);
  await expect(feedback).toHaveCount(0);
  await expect.poll(async()=>JSON.parse((await snapshot(page))[1])?.cards?.['u1:m3']?.reviewCount).toBe(0);
  const saved=await snapshot(page),game=JSON.parse(saved[0]),memory=JSON.parse(saved[1]);
- expect(game.earned).toEqual({0:100,1:100,2:100,3:50});
- expect(game.score).toBe(350);
+ expect(game.completed).toEqual({0:'solved',1:'solved',2:'solved',3:'solved'});
+ expect('score' in game || 'earned' in game).toBe(false);
  expect(game.misses).toEqual({3:2});
  expect(Object.keys(memory.cards)).toEqual(['u1:m3']);
 
@@ -124,15 +125,15 @@ for(const [index,title,wrongOptions] of authoredBatch){
      await expect(option).toBeDisabled();
    }
    const [game,memory]=await snapshot(page),saved=JSON.parse(game);
-   expect(saved.earned[index]).toBeUndefined();
+   expect(saved.completed[index]).toBeUndefined();
    expect(saved.misses[index]).toBe(2);
-   expect(saved.score).toBe(index*100);
+   expect('score' in saved).toBe(false);
    expect(memory).toBeNull();
  });
 }
 
 for(const [index,title,wrong,correct] of [[7,'Robot Test',['copy it','replace it'],'improve it'],[8,'Club Weekend',['hiking','cycling'],'camping']]){
- test('Context revision preserves correct answer and score: '+title,async({page})=>{
+ test('Context revision preserves correct answer and completion state: '+title,async({page})=>{
    await seedMission(page,index,false);
    const expected=await page.evaluate(i=>window.WordQuestUnit1.missions[i].distractorFeedback,index);
    for(const [offset,word] of wrong.entries()){
@@ -143,8 +144,8 @@ for(const [index,title,wrong,correct] of [[7,'Robot Test',['copy it','replace it
      await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).misses[index]).toBe(offset+1);
    }
    await keys(page,choose(page,correct));
-   await expect(page.locator('.mission-xp')).toContainText('+50 Mission XP');
-   await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).earned[index]).toBe(50);
+   await expect(page.locator('.mission-xp')).toHaveCount(0);
+   await expect.poll(async()=>JSON.parse((await snapshot(page))[0]).completed[index]).toBe('solved');
  });
 }
 

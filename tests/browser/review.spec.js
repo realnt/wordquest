@@ -17,17 +17,21 @@ async function firstCorrect(page){
  await page.locator('[data-action="choose"][data-n="'+answer+'"]').click();
 }
 
-test('main-game Unit 1 completion seeds exactly one FSRS card without rewriting XP',async({page})=>{
+test('main-game Unit 1 completion seeds exactly one FSRS card without XP',async({page})=>{
  await page.goto('/unit1.html');
  await page.locator('[data-action="part"][data-n="2"]').click();
  await page.locator('[data-action="part"][data-n="0"]').click();
  await page.locator('[data-action="check"]').click();
- await expect(page.locator('.mission-xp')).toContainText('+100');
+ await expect(page.locator('.feedback')).toBeVisible();
+ await expect(page.locator('.mission-xp')).toHaveCount(0);
  const saved=await page.evaluate(()=>({
   game:localStorage.getItem('wordquest_g7u1_v1'),
   review:JSON.parse(localStorage.getItem('wordquest_review_v1'))
  }));
- expect(JSON.parse(saved.game).earned['0']).toBe(100);
+ expect(JSON.parse(saved.game).completed['0']).toBe('solved');
+ expect('score' in JSON.parse(saved.game)).toBe(false);
+ expect(saved.review.schema).toBe(2);
+ expect('bonus' in saved.review).toBe(false);
  expect(saved.review.cards['u1:m0'].fsrs).toBeTruthy();
  expect(saved.review.cards['u1:m0'].reviewCount).toBe(0);
  await page.locator('[data-action="replay"]').click();
@@ -103,7 +107,7 @@ test('Review my mistakes: same-day repeat is practice-only and preserves origina
  await page.locator('[data-action="part"][data-n="2"]').click();
  await page.locator('[data-action="part"][data-n="0"]').click();
  await page.locator('[data-action="check"]').click();
- await expect(page.locator('.mission-xp')).toContainText('+75');
+ await expect(page.locator('.feedback')).toContainText('Discovery unlocked!');
  const original=await page.evaluate(()=>localStorage.getItem('wordquest_g7u1_v1'));
  await page.goto('/review.html?mode=mistakes&auto=1');
  await expect(page.locator('.mission-title')).toBeVisible();
@@ -121,13 +125,13 @@ test('Review my mistakes: same-day repeat is practice-only and preserves origina
  expect(after.review.mistakesSession.cursor).toBe(1);
 });
 
-test('Review XP: delayed independent recall of an explicitly revealed 0-XP word earns +25 once',async({page})=>{
+test('Delayed recall of a revealed word updates FSRS without Review XP or bonus ledger',async({page})=>{
  await setLegacy(page,1,0,0,3);
  await page.goto('/review.html');
  await page.evaluate(()=>{
    const when=new Date(Date.now()-4*86400000);
    window.WordQuestReviewMemory.seedFirstCompletion(localStorage,{
-     unit:1,index:0,word:'windsurfing',originalXP:0,misses:3,
+     unit:1,index:0,word:'windsurfing',outcome:'revealed',misses:3,
      finished:true,correct:false,revealed:true,wrongCount:3
    },when);
  });
@@ -136,20 +140,17 @@ test('Review XP: delayed independent recall of an explicitly revealed 0-XP word 
  await page.locator('[data-action="part"][data-n="2"]').click();
  await page.locator('[data-action="part"][data-n="0"]').click();
  await page.locator('[data-action="check"]').click();
- await expect(page.locator('.review-bonus')).toContainText('+25 Review XP');
+ await expect(page.locator('.review-bonus')).toHaveCount(0);
+ await expect(page.locator('.review-note')).toContainText('FSRS result: Good');
  const saved=await page.evaluate(()=>({
   game:localStorage.getItem('wordquest_g7u1_v1'),
   review:JSON.parse(localStorage.getItem('wordquest_review_v1'))
  }));
  expect(saved.game).toBe(original);
- expect(saved.review.bonus.total).toBe(25);
- await page.locator('[data-action="next"]').click();
- await page.goto('/review.html?mode=mistakes&auto=1');
- await page.locator('[data-action="part"][data-n="2"]').click();
- await page.locator('[data-action="part"][data-n="0"]').click();
- await page.locator('[data-action="check"]').click();
- const result=await page.evaluate(()=>JSON.parse(localStorage.getItem('wordquest_review_v1')));
- expect(result.bonus.total).toBe(25);
+ expect(saved.review.schema).toBe(2);
+ expect('bonus' in saved.review).toBe(false);
+ expect(saved.review.cards['u1:m0'].initialOutcome).toBe('revealed');
+ expect(saved.review.cards['u1:m0'].reviewCount).toBe(1);
 });
 
 test('Review: bilingual hint and 3-error reveal work on unit 1 build',async({page})=>{
@@ -217,8 +218,9 @@ for(const review of [false,true]){
    await check.click();
    if(review)await expect(page.locator('.review-note')).toContainText('FSRS result: Again');
    else{
-    await expect(page.locator('.mission-xp')).toContainText('+75');
-    expect(JSON.parse((await snapshot())[0]).earned['0']).toBe(75);
+    await expect(page.locator('.feedback')).toBeVisible();
+    await expect(page.locator('.mission-xp')).toHaveCount(0);
+    expect(JSON.parse((await snapshot())[0]).completed['0']).toBe('solved');
    }
  });
 }

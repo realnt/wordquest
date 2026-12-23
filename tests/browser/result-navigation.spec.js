@@ -50,12 +50,14 @@ for(const viewport of [{width:375,height:667},{width:390,height:844},{width:1280
     await expect(choice(page,n)).toBeDisabled();
    }
    await choice(page,correct).click();
-   await expect(result(page).locator('.mission-xp')).toContainText('+50 Mission XP');
+   await expect(result(page).locator('.mission-xp')).toHaveCount(0);
    await expect(heading(page)).toBeFocused();
    await expect(next(page)).toBeInViewport({ratio:1});
    await expectCollapsedResult(page);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-   expect(await read(page)).toMatchObject({current:7,score:750,earned:{7:50},misses:{7:2},legacyMeta:'keep'});
+   const afterSolve=await read(page);
+   expect(afterSolve).toMatchObject({schema:2,current:7,completed:{7:'solved'},misses:{7:2},legacyMeta:'keep'});
+   expect('score' in afterSolve||'earned' in afterSolve).toBe(false);
    const before=await snapshot(page);
    const touch=await page.evaluate(()=>navigator.maxTouchPoints>0);
    if(touch)await summary(page).tap();
@@ -91,12 +93,12 @@ for(const viewport of [{width:375,height:667},{width:390,height:844},{width:1280
    expect(await snapshot(page)).toEqual(before);
    await next(page).click();
    await expect(page.locator('.eyebrow').first()).toContainText('MISSION 9');
-   expect(await read(page)).toMatchObject({current:8,score:750,earned:{7:50},misses:{7:2}});
+   expect(await read(page)).toMatchObject({current:8,completed:{7:'solved'},misses:{7:2}});
   });
  }
 }
 
-test('0 XP reveal and Replay keep result controls first without a second award',async({page})=>{
+test('Reveal and Replay keep result controls first without XP',async({page})=>{
  await openMission(page,0,true);
  for(let i=0;i<3;i++){
   await page.locator('[data-action="part"][data-n="0"]').click();
@@ -105,11 +107,12 @@ test('0 XP reveal and Replay keep result controls first without a second award',
  }
  await action(page,'reveal').click();
  await expect(heading(page)).toContainText('Solution unlocked');
- await expect(result(page).locator('.reveal-note')).toContainText('No XP this time');
+ await expect(result(page).locator('.reveal-note')).toContainText('Solution revealed');
+ await expect(result(page).locator('.reveal-note')).not.toContainText('XP');
  await expect(next(page)).toBeInViewport({ratio:1});
  await expectCollapsedResult(page);
  const before=await snapshot(page);
- expect(await read(page)).toMatchObject({score:0,earned:{0:0},misses:{0:3}});
+ expect(await read(page)).toMatchObject({completed:{0:'revealed'},misses:{0:3}});
  await action(page,'replay').click();
  await expect(result(page)).toHaveCount(0);
  await page.locator('[data-action="part"][data-n="2"]').click();
@@ -142,12 +145,13 @@ test('shared engine still advances Unit 2 without losing the completed mission',
   return {correct:first.answer,secondTitle:second.title};
  });
  await choice(page,correct).click();
- await expect(result(page).locator('.mission-xp')).toContainText('+100 Mission XP');
+ await expect(result(page)).toBeVisible();
+ await expect(result(page).locator('.mission-xp')).toHaveCount(0);
  await expect(next(page)).toBeInViewport({ratio:1});
  await expectCollapsedResult(page);
  await next(page).click();
  // Navigation uses an asynchronous progress lock when the browser supports it.
  await expect(page.locator('.mission-title')).toHaveText(secondTitle);
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('wordquest_g7u2_semester_v1'))))
-  .toMatchObject({current:1,points:100,completed:{0:100},unlocked:1});
+  .toMatchObject({schema:2,current:1,completed:{0:'solved'},unlocked:1});
 });
