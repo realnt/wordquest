@@ -62,9 +62,16 @@
     try { value = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { value = null; }
     const data = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     if (data.schema !== undefined && data.schema !== SCHEMA) return [];
-    const doneSource = unit === 1
-      ? (data.completed && typeof data.completed === 'object' && !Array.isArray(data.completed) ? data.completed : data.earned)
-      : data.completed;
+    let doneSource;
+    if (unit === 1) {
+      const hasCompleted = data.completed && typeof data.completed === 'object' && !Array.isArray(data.completed);
+      const hasEarned = data.earned && typeof data.earned === 'object' && !Array.isArray(data.earned);
+      doneSource = hasCompleted && hasEarned
+        ? { ...data.earned, ...data.completed }
+        : (hasCompleted ? data.completed : data.earned);
+    } else {
+      doneSource = data.completed;
+    }
     const misses = unit === 1 ? data.misses : data.mistakes;
     const completed = doneSource && typeof doneSource === 'object' && !Array.isArray(doneSource) ? doneSource : {};
     const mistakes = misses && typeof misses === 'object' && !Array.isArray(misses) ? misses : {};

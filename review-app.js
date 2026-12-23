@@ -155,7 +155,16 @@
    if(!p||!candidate) return `<section class="panel pad"><h2>Content changed</h2>`+
      `<p>Review item is no longer available. Your saved data was not overwritten.</p>`+
      `<button class="btn" data-action="exit">Review overview</button></section>`;
-   if(currentId!==id){rt=attempt();currentId=id;}
+   if(currentId!==id){
+     rt=attempt();
+     currentId=id;
+     if(s.draft&&s.draft.id===id){
+       rt.tries=Number.isInteger(s.draft.tries)?s.draft.tries:0;
+       rt.hint=Number.isInteger(s.draft.hint)?s.draft.hint:0;
+       rt.wrongChoices=Array.isArray(s.draft.wrongChoices)?[...s.draft.wrongChoices]:[];
+       rt.feedback=s.draft.feedback==='wrong'?'wrong':'';
+     }
+   }
    return question(p,candidate,s);
  }
  function question(p,c,s){
@@ -259,10 +268,13 @@
      parts.join('').replace(/\s+/g,'').toLowerCase()===
        p.word.replace(/\s+/g,'').toLowerCase();
  }
+ function persistDraft(){
+   try{memory.saveDraft(localStorage,mode,currentId,{tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:rt.feedback});}catch(_){}
+ }
  function wrong(){
    if(rt.tries>=3)return;
    rt.feedback='wrong';
-   rt.tries++;rt.selected=[];draw();
+   rt.tries++;rt.selected=[];persistDraft();draw();
  }
  node.addEventListener('click',event=>{
    const b=event.target.closest('[data-action]');if(!b)return;
@@ -277,7 +289,7 @@
    }
    if(stage!=='session'||rt.answer||rt.busy)return;
    const p=data.mission(currentId);if(!p)return;
-   if(action==='hint'){rt.hint=Math.min(2,rt.hint+1);draw();return;}
+   if(action==='hint'){rt.hint=Math.min(2,rt.hint+1);persistDraft();draw();return;}
    if(action==='choose'){
      if(p.mode!=='choice'||!Number.isInteger(idx)||idx<0||
        idx>=p.options.length||rt.tries>=3||rt.wrongChoices.includes(idx))return;
@@ -307,6 +319,5 @@
    }
    if(action==='reveal'&&rt.tries>=3)submit(true);
  });
- try{memory.migrate(localStorage);}catch(_){}
  if(args.get('auto')==='1')start(mode);else draw();
 })();

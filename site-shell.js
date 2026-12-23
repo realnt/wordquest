@@ -45,7 +45,16 @@
       if(save.schema!==undefined&&save.schema!==2)return unavailable;
       const unlocked=pick(save,unit===1?'maxUnlocked':'unlocked',0);
       const current=pick(save,'current',0);
-      const done=unit===1?(save.completed!==undefined?save.completed:pick(save,'earned',{})):pick(save,'completed',{});
+      let done;
+      if(unit===1){
+        if(save.completed!==undefined&&!record(save.completed))return unavailable;
+        if(save.earned!==undefined&&!record(save.earned))return unavailable;
+        done=save.completed!==undefined&&save.earned!==undefined
+          ?{...save.earned,...save.completed}
+          :(save.completed!==undefined?save.completed:pick(save,'earned',{}));
+      }else{
+        done=pick(save,'completed',{});
+      }
       const misses=pick(save,unit===1?'misses':'mistakes',{});
       const points=pick(save,unit===1?'score':'points',0);
       if(!Number.isInteger(unlocked)||unlocked<0||unlocked>count||

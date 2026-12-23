@@ -194,4 +194,57 @@ test('X04: FSRS due dates and ratings remain identical after migration without X
   assert.equal('revealedForZero' in card, false);
 });
 
+test('Mixed-path Unit 1: parseProgress merges completed + earned written by an open old tab', () => {
+  const mixed = {
+    schema: 2, current: 1, maxUnlocked: 2,
+    completed: { 0: 'solved' },
+    earned: { 1: 100 },
+    misses: {}, view: 'play', zh: false
+  };
+  const items = C.parseProgress(mixed, 1, 23);
+  assert.deepEqual(items.map(x => [x.id, x.outcome]), [
+    ['u1:m0', 'solved'],
+    ['u1:m1', 'solved']
+  ]);
+});
+
+test('X05 concurrency: interleaved FSRS card during migrate() is never overwritten', () => {
+  const card1 = S.next(null, now, 'Good').card;
+  const card2 = S.next(null, now, 'Again').card;
+  const oneCardV1 = JSON.stringify({
+    schema: 1,
+    cards: { 'u1:m0': { id: 'u1:m0', wordKey: 'windsurf', originalXP: 100, misses: 0, fsrs: card1, due: card1.due, firstSeenAt: now.toISOString(), lastReviewAt: now.toISOString(), lastRatedLocalDay: '2026-12-22', remembered: false, revealedForZero: false, reviewCount: 0 } },
+    session: null, bonus: { awardedByWord: {}, total: 0 }, lastObservedAt: now.toISOString()
+  });
+  const twoCardV1 = JSON.stringify({
+    schema: 1,
+    cards: {
+      'u1:m0': { id: 'u1:m0', wordKey: 'windsurf', originalXP: 100, misses: 0, fsrs: card1, due: card1.due, firstSeenAt: now.toISOString(), lastReviewAt: now.toISOString(), lastRatedLocalDay: '2026-12-22', remembered: false, revealedForZero: false, reviewCount: 0 },
+      'u1:m1': { id: 'u1:m1', wordKey: 'curious', originalXP: 50, misses: 1, fsrs: card2, due: card2.due, firstSeenAt: now.toISOString(), lastReviewAt: now.toISOString(), lastRatedLocalDay: '2026-12-22', remembered: false, revealedForZero: false, reviewCount: 0 }
+    },
+    session: null, bonus: { awardedByWord: {}, total: 0 }, lastObservedAt: now.toISOString()
+  });
+
+  // Deterministic interleaving: first getItem returns 1-card v1; second getItem (CAS check) returns 2-card v1.
+  let reads = 0;
+  let stored = oneCardV1;
+  const interleaved = {
+    getItem(key) {
+      if (key !== C.REVIEW_KEY) return null;
+      reads++;
+      if (reads === 2) stored = twoCardV1;
+      return stored;
+    },
+    setItem(key, val) {
+      if (key === C.REVIEW_KEY) stored = String(val);
+    }
+  };
+  const res = M.migrate(interleaved);
+  assert.equal(res.ok, true);
+  assert.equal(res.saved, true);
+  const final = JSON.parse(stored);
+  assert.equal(final.schema, 2);
+  assert.deepEqual(Object.keys(final.cards).sort(), ['u1:m0', 'u1:m1'], 'Both FSRS cards must survive interleaved migration');
+});
+
 console.log('Migration contract tests passed.');

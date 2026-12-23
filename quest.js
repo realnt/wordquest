@@ -32,22 +32,35 @@ const puzzles=first?special.missions.map((m,i)=>{
 const glossary=first?Object.values(special.glossary).flat():DATA.glossaries[String(unit)];
 const KEY=first?'wordquest_g7u1_v1':'wordquest_g7u'+unit+'_semester_v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const defaults=()=>({current:0,unlocked:0,completed:{},mistakes:{},zh:false,tab:'play'});
+const defaults=()=>({current:0,unlocked:0,completed:{},mistakes:{},drafts:{},zh:false,tab:'play'});
 const audioIcon='🔊';
 const sentenceSpeak=text=>'<button type="button" class="speak-sentence" data-speak-sentence="'+esc(text)+'" aria-label="Listen to English" aria-pressed="false" title="Listen to English">'+audioIcon+'</button>';
 const vaultSpeak=w=>'<button type="button" class="speak-word" data-speak-word="'+esc(w)+'" aria-label="Hear pronunciation" aria-pressed="false" title="Hear pronunciation">'+audioIcon+'</button>';
 
 const validRecord=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const validOutcome=v=>v==='solved'||v==='revealed'||v==='unknown';
-const progressFields=['unlocked','completed','mistakes'];
+const progressFields=['unlocked','completed','mistakes','drafts'];
 const legacyFields={current:'current',unlocked:'maxUnlocked',completed:'completed',
- mistakes:'misses',zh:'zh',tab:'view'};
+ mistakes:'misses',drafts:'drafts',zh:'zh',tab:'view'};
 function migrateCompleted(rawMap){
  const out={};
  for(const [k,v] of Object.entries(rawMap)){
   if(validOutcome(v))out[k]=v;
   else if(typeof v==='number'&&Number.isFinite(v)&&v>=0)out[k]=v>0?'solved':'unknown';
   else throw new Error('Invalid unit progress');
+ }
+ return out;
+}
+function normalizeDrafts(rawDrafts){
+ const out={};
+ if(!validRecord(rawDrafts))return out;
+ for(const [k,v] of Object.entries(rawDrafts)){
+  if(!/^(0|[1-9]\d*)$/.test(k)||!validRecord(v))continue;
+  const tries=Number.isInteger(v.tries)&&v.tries>=0&&v.tries<=3?v.tries:0;
+  const hint=Number.isInteger(v.hint)&&v.hint>=0&&v.hint<=2?v.hint:0;
+  const wrongChoices=Array.isArray(v.wrongChoices)?v.wrongChoices.filter(x=>Number.isInteger(x)&&x>=0):[];
+  const feedback=v.feedback==='wrong'?'wrong':'';
+  if(tries>0||hint>0||wrongChoices.length||feedback)out[k]={tries,hint,wrongChoices,feedback};
  }
  return out;
 }
@@ -73,14 +86,19 @@ function readSave(){
  for(const key of Object.keys(data)){
   let stored;
   if(first&&key==='completed'){
-   stored=record.completed!==undefined?record.completed:record.earned;
+   if(record.completed!==undefined&&!validRecord(record.completed))throw new Error('Invalid unit progress');
+   if(record.earned!==undefined&&!validRecord(record.earned))throw new Error('Invalid unit progress');
+   stored=record.completed!==undefined&&record.earned!==undefined
+    ?{...record.earned,...record.completed}
+    :(record.completed!==undefined?record.completed:record.earned);
   }else{
    stored=record[first?legacyFields[key]:key];
   }
   if(stored!==undefined)data[key]=stored;
  }
- if(!validRecord(data.completed)||!validRecord(data.mistakes))throw new Error('Invalid unit progress');
+ if(!validRecord(data.completed)||!validRecord(data.mistakes)||!validRecord(data.drafts))throw new Error('Invalid unit progress');
  data.completed=migrateCompleted(data.completed);
+ data.drafts=normalizeDrafts(data.drafts);
  data.zh=Boolean(data.zh);
  if(first&&data.tab==='result')data.tab='results';
  data.unlocked=Math.max(0,Math.min(puzzles.length,data.unlocked||0));
@@ -142,6 +160,16 @@ function optionOrder(p,index){
 const freshAttempt=()=>({hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],
  answer:false,practice:false,revealedSolution:false,revealed:{},query:'',mode:'all'});
 let rt=freshAttempt();
+function syncDraft(n){
+ if(state.completed[n]!==undefined||rt.practice)return;
+ const d=state.drafts[n];
+ if(!d)return;
+ rt.tries=Math.max(rt.tries,d.tries);
+ rt.hint=Math.max(rt.hint,d.hint);
+ for(const c of d.wrongChoices)if(!rt.wrongChoices.includes(c))rt.wrongChoices.push(c);
+ if(!rt.feedback&&d.feedback)rt.feedback=d.feedback;
+}
+syncDraft(state.current);
 const $=document.getElementById('root');
 let activeSave=null,saveWarning='';
 function store(...fields){
@@ -174,6 +202,7 @@ function applyLatestProgress(fresh){
    if(state.tab==='results')state.tab='play';
    rt=freshAttempt();
  }
+ syncDraft(state.current);
  return reset;
 }
 function saveAction(button,perform,confirmedRecord){
@@ -192,7 +221,7 @@ function saveAction(button,perform,confirmedRecord){
      // current shared progress, never its page-load snapshot.
      const oldMission=state.current;
      const reset=applyLatestProgress(activeSave.data);
-     restoreState={...state,completed:{...state.completed},mistakes:{...state.mistakes}};
+     restoreState={...state,completed:{...state.completed},mistakes:{...state.mistakes},drafts:{...state.drafts}};
      restoreAttempt=copyAttempt();
      saveWarning='';
      if(action==='restart'&&activeSave.raw!==confirmedRecord){
@@ -249,7 +278,12 @@ function emptyBuildMessage(){
 function build(p){return `<div><div class="board" aria-label="Selected word parts">${rt.selected.length?rt.selected.map((i,j)=>`<button class="answer-token" data-action="remove" data-n="${j}" title="Remove this part">${esc(p.parts[i])} ×</button>`).join(''):'<span class="empty">Tap word parts in order / 按顺序点击词块</span>'}</div><div class="tokens">${p.parts.map((part,i)=>`<button class="token ${rt.selected.includes(i)?'selected':''}" data-action="part" data-n="${i}" ${rt.answer||rt.tries>=3||rt.selected.includes(i)?'disabled':''}>${esc(part)}</button>`).join('')}</div><div class="actions"><button class="btn" data-action="check" ${rt.answer||rt.tries>=3?'disabled':''}>Check the word</button><button class="btn ghost" data-action="clear" ${rt.answer?'disabled':''}>Clear</button></div><div class="build-prompt ${rt.feedback==='empty'?'warn':''}" role="status">${rt.feedback==='empty'?emptyBuildMessage():''}</div></div>`}
 function solved(p){
  const actions=`<div class="actions"><button class="btn" data-action="next">${state.current===puzzles.length-1?'See my results':'Next mission →'}</button><button class="btn ghost" data-action="replay">Replay</button></div>`;
- return `<div class="feedback"><div role="status"><h3 tabindex="-1">${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${rt.practice?'<p class="practice-note">Practice only — mission progress is unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">Solution revealed. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">已查看答案。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p></div>
+ const attemptNote=(!rt.practice&&!rt.revealedSolution)
+  ?`<p class="attempt-summary">${rt.tries===0&&rt.hint===0
+     ?'First try, no clues'+(state.zh?' · <span lang="zh-CN">一次通过，未使用提示</span>':'')
+     :`${rt.tries} ${rt.tries===1?'wrong try':'wrong tries'} · ${rt.hint} ${rt.hint===1?'clue':'clues'} used`+
+      (state.zh?` · <span lang="zh-CN">答错 ${rt.tries} 次，使用 ${rt.hint} 次提示</span>`:'')}</p>`:'';
+ return `<div class="feedback"><div role="status"><h3 tabindex="-1">${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${attemptNote}${rt.practice?'<p class="practice-note">Practice only — mission progress is unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">Solution revealed. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">已查看答案。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p></div>
  ${actions}
  <details class="solution-details"><summary>Full explanation${state.zh?' · 完整解析':''}</summary>
  <div class="label">Explanation · 答题解释</div>${wordText(p.explain,p.explainZh,'exp')}<div class="storynote"><div class="note-title">✧ ${esc(p.tag.toUpperCase())} · HOW IT WORKS</div>${wordText(p.connection,p.connectionZh,'connection')}</div>
@@ -325,6 +359,7 @@ function mark(revealed=false){
  if(firstCompletion){
    state.completed[n]=revealed?'revealed':'solved';
    state.unlocked=Math.max(state.unlocked,n+1);
+   delete state.drafts[n];
  }
  rt.answer=true;
  rt.revealedSolution=Boolean(revealed);
@@ -362,12 +397,15 @@ function mark(revealed=false){
 function wrong(){
  rt.feedback='wrong';
  rt.tries++;
- if(!rt.practice)state.mistakes[state.current]=(state.mistakes[state.current]||0)+1;
+ if(!rt.practice){
+   state.mistakes[state.current]=(state.mistakes[state.current]||0)+1;
+   state.drafts[state.current]={tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:'wrong'};
+ }
  rt.selected=[];
- if(!rt.practice)store('mistakes');
+ if(!rt.practice)store('mistakes','drafts');
  draw();
 }
-function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt={...rt,hint:0,tries:0,feedback:'',selected:[],wrongChoices:[],answer:false,practice:false,revealedSolution:false,revealed:{}};storePreferences('current','tab');draw();window.scrollTo({top:0,behavior:'smooth'})}
+function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt=freshAttempt();syncDraft(n);storePreferences('current','tab');draw();window.scrollTo({top:0,behavior:'smooth'})}
 function revealTranslation(button){
  const {id}=button.dataset;
  const inSolution=Boolean(button.closest('.solution-details'));
@@ -385,7 +423,7 @@ function revealTranslation(button){
    copy.focus();
  }
 }
-function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':revealTranslation(b);break;case'hint':rt.hint=Math.min(2,rt.hint+1);draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
+function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':revealTranslation(b);break;case'hint':rt.hint=Math.min(2,rt.hint+1);if(!rt.practice&&state.completed[state.current]===undefined){state.drafts[state.current]={tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:rt.feedback};storePreferences('drafts');}draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
  if(!rt.selected.length){
    rt.feedback='empty';
    $.querySelector('.attempt-warning')?.remove();
@@ -407,6 +445,7 @@ $.addEventListener('click',ev=>{
  const action=button.dataset.action;
  const answerAction=['choose','check','reveal'].includes(action);
  const saves=preferenceActions.includes(action)||
+  (action==='hint'&&!rt.practice&&state.completed[state.current]===undefined)||
   (answerAction&&!rt.practice&&(action!=='check'||rt.selected.length));
  if(action==='restart'){
    // Confirm during the click, not inside an asynchronous lock callback.

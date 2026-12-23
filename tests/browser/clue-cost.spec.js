@@ -51,7 +51,10 @@ for(const clues of [0,1,2]){
      await expect(page.locator('.hints .label')).toHaveText('CLUE 1');
      await expect(button).toHaveAccessibleName('💡 Another clue');
      await expect(button).not.toContainText('XP');
-     expect(await snapshot(page)).toEqual(before);
+     const [g1,r1]=await snapshot(page);
+     expect(JSON.parse(g1).drafts?.[0]?.hint).toBe(1);
+     expect(JSON.parse(g1).completed).toEqual({});
+     expect(r1).toBe(before[1]);
    }
    if(clues===2){
      await button.focus();
@@ -59,7 +62,10 @@ for(const clues of [0,1,2]){
      await expect(page.locator('.hints .label')).toHaveText('CLUE 2');
      await expect(button).toBeDisabled();
      await expect(button).not.toContainText('XP');
-     expect(await snapshot(page)).toEqual(before);
+     const [g2,r2]=await snapshot(page);
+     expect(JSON.parse(g2).drafts?.[0]?.hint).toBe(2);
+     expect(JSON.parse(g2).completed).toEqual({});
+     expect(r2).toBe(before[1]);
    }
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    await solve(page);

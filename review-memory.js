@@ -74,27 +74,34 @@
     let raw;
     try { raw = storage.getItem(core.REVIEW_KEY); }
     catch (_) { return { ok:false, reason:'storage-unavailable' }; }
-    if (raw == null) return {ok:true, migrated:false, state:{...core.emptyReviewState(),attempts:{},
+    if (raw == null) return {ok:true, migrated:false, raw:null, state:{...core.emptyReviewState(),attempts:{},
       mistakesSession:null}};
     let state;
     try { state = JSON.parse(raw); }
     catch (_) { return {ok:false, reason:'corrupt-review-data'}; }
     if (validStateV2(state)) {
-      return {ok:true, migrated:false, state:{...state, attempts:state.attempts || {},
+      return {ok:true, migrated:false, raw, state:{...state, attempts:state.attempts || {},
         mistakesSession:state.mistakesSession || null}};
     }
     if (validStateV1(state)) {
-      return {ok:true, migrated:true, state:migrateState(state)};
+      return {ok:true, migrated:true, raw, state:migrateState(state)};
     }
     return {ok:false, reason:'unsupported-or-corrupt-review-data'};
   }
   function migrate(storage) {
-    const snapshot = read(storage);
-    if (!snapshot.ok) return {ok:false, saved:false, reason:snapshot.reason};
-    if (!snapshot.migrated) return {ok:true, saved:false, reason:'already-migrated', state:snapshot.state};
-    try { storage.setItem(core.REVIEW_KEY, JSON.stringify(snapshot.state)); }
-    catch (_) { return {ok:false, saved:false, reason:'storage-write-failed'}; }
-    return {ok:true, saved:true, state:snapshot.state};
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const snapshot = read(storage);
+      if (!snapshot.ok) return {ok:false, saved:false, reason:snapshot.reason};
+      if (!snapshot.migrated) return {ok:true, saved:false, reason:'already-migrated', state:snapshot.state};
+      let current;
+      try { current = storage.getItem(core.REVIEW_KEY); }
+      catch (_) { return {ok:false, saved:false, reason:'storage-unavailable'}; }
+      if (current !== snapshot.raw) continue;
+      try { storage.setItem(core.REVIEW_KEY, JSON.stringify(snapshot.state)); }
+      catch (_) { return {ok:false, saved:false, reason:'storage-write-failed'}; }
+      return {ok:true, saved:true, state:snapshot.state};
+    }
+    return {ok:false, saved:false, reason:'concurrent-modification'};
   }
   function transact(storage, operation) {
     const snapshot = read(storage);
@@ -103,6 +110,12 @@
     const output = operation(snapshot.state);
     if (!output || !output.changed) return {ok:true, saved:false,
       reason:output && output.reason || 'unchanged', state:snapshot.state};
+    let current;
+    try { current = storage.getItem(core.REVIEW_KEY); }
+    catch (_) { return {ok:false, saved:false, reason:'storage-unavailable'}; }
+    if (current !== snapshot.raw) {
+      return {ok:false, saved:false, reason:'concurrent-modification'};
+    }
     try { storage.setItem(core.REVIEW_KEY, JSON.stringify(output.state)); }
     catch (_) { return {ok:false, saved:false, reason:'storage-write-failed'}; }
     return {ok:true, saved:true, state:output.state, ...output.details};
@@ -225,8 +238,10 @@
           return {changed:false,reason:'no-active-review-session'};
         const step=core.finishSessionItem(current,candidate.id,rating,now);
         if (!step.committed) return {changed:false,reason:'not-current-session-item'};
-        if(input.mode==='today') nextSession=step.session;
-        else nextMistakesSession=step.session;
+        const cleared={...step.session};
+        delete cleared.draft;
+        if(input.mode==='today') nextSession=cleared;
+        else nextMistakesSession=cleared;
       }
       const ratedToday=!!(prev && prev.lastRatedLocalDay &&
         prev.lastRatedLocalDay >= core.localDay(now));
@@ -269,6 +284,31 @@
       details:{rating,recovered}};
     });
   }
+  function saveDraft(storage, mode, id, draft) {
+    if (mode !== 'today' && mode !== 'mistakes') return {ok:false,reason:'invalid-review-mode'};
+    return transact(storage, state => {
+      const current = mode === 'today' ? state.session : state.mistakesSession;
+      if (!current || current.kind !== mode || !Array.isArray(current.ids) ||
+          current.ids[current.cursor] !== id) {
+        return {changed:false,reason:'not-current-session-item'};
+      }
+      const cleanDraft = {
+        id,
+        tries: Number.isInteger(draft?.tries) && draft.tries >= 0 && draft.tries <= 3 ? draft.tries : 0,
+        hint: Number.isInteger(draft?.hint) && draft.hint >= 0 && draft.hint <= 2 ? draft.hint : 0,
+        wrongChoices: Array.isArray(draft?.wrongChoices)
+          ? draft.wrongChoices.filter(x => Number.isInteger(x) && x >= 0) : [],
+        feedback: draft?.feedback === 'wrong' ? 'wrong' : ''
+      };
+      const nextSession = {...current, draft: cleanDraft};
+      return {
+        changed: true,
+        state: mode === 'today'
+          ? {...state, session: nextSession}
+          : {...state, mistakesSession: nextSession}
+      };
+    });
+  }
   return Object.freeze({read,migrate,seedFirstCompletion,startToday,
-    startMistakes,recordReview});
+    startMistakes,recordReview,saveDraft});
 });
