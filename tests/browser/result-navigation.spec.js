@@ -145,6 +145,7 @@ test('shared engine still advances Unit 2 without losing the completed mission',
   return {correct:first.answer,secondTitle:second.title};
  });
  await choice(page,correct).click();
+ await expect(result(page)).toBeVisible();
  await expect(result(page).locator('.mission-xp')).toHaveCount(0);
  await expect(next(page)).toBeInViewport({ratio:1});
  await expectCollapsedResult(page);

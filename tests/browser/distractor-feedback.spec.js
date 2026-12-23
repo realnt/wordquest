@@ -63,6 +63,7 @@ test('Authored diagnosis follows the actual choice on retry and Chinese-help swi
  expect(JSON.parse((await snapshot(page))[0]).misses).toEqual({3:2});
 
  await keys(page,choose(page,'curious'));
+ await expect(page.locator('.feedback')).toBeVisible();
  await expect(page.locator('.mission-xp')).toHaveCount(0);
  await expect(feedback).toHaveCount(0);
  await expect.poll(async()=>JSON.parse((await snapshot(page))[1])?.cards?.['u1:m3']?.reviewCount).toBe(0);

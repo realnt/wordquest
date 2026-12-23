@@ -38,6 +38,7 @@ test('Vault search excludes both terms and translations of locked missions',asyn
   await page.locator('[data-action="part"][data-n="2"]').click();
   await page.locator('[data-action="part"][data-n="0"]').click();
   await page.locator('[data-action="check"]').click();
+  await expect(page.locator('.feedback')).toBeVisible();
   await expect(page.locator('.mission-xp')).toHaveCount(0);
   await page.locator('.wq-nav [data-view="vault"]').click();
   await expect(page.locator('#vault-results b')).toHaveText('windsurf');
@@ -179,6 +180,7 @@ test('empty word build in a mission prompts without spending a try or moving foc
   await expect(prompt).toBeEmpty();
   await page.locator('[data-action="part"][data-n="0"]').click();
   await check.click();
+  await expect(page.locator('.feedback')).toBeVisible();
   await expect(page.locator('.mission-xp')).toHaveCount(0);
   expect(JSON.parse(await storage(page,progressKey(1))).completed['0']).toBe('solved');
   await page.locator('[data-action="replay"]').click();
@@ -190,6 +192,7 @@ test('empty word build in a mission prompts without spending a try or moving foc
 test('Unit 2: retry choice, reveal solution and maintain original completion state',async({page})=>{
   await page.goto('/unit2.html');
   await page.locator('[data-action="choose"][data-n="0"]').click();
+  await expect(page.locator('.feedback')).toBeVisible();
   await expect(page.locator('.mission-xp')).toHaveCount(0);
   const saved=await storage(page,progressKey(2));
   expect(JSON.parse(saved).completed['0']).toBe('solved');
@@ -258,6 +261,7 @@ test('learning integrity: stable choices, no map spoilers, fair retries',async({
  await expect(page.locator('.maptile').first()).not.toContainText('weak');
  await page.locator('.wq-nav [data-view="play"]').click();
  await page.locator('[data-action="choose"][data-n="0"]').click();
+ await expect(page.locator('.feedback')).toBeVisible();
  await expect(page.locator('.mission-xp')).toHaveCount(0);
  expect(JSON.parse(await storage(page,progressKey(2))).completed['0']).toBe('solved');
  await page.locator('.wq-nav [data-view="map"]').click();

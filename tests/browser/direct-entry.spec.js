@@ -103,6 +103,7 @@ test('a genuine completion after entering stays on that mission after refresh; r
  await question(page,10);
  for(const n of [0,2])await page.locator('[data-action="part"][data-n="'+n+'"]').click();
  await page.locator('[data-action="check"]').click();
+ await expect(page.locator('.feedback')).toBeVisible();
  await expect(page.locator('.mission-xp')).toHaveCount(0);
  const saved=await stored(page);
  expect(JSON.parse(saved[unitKey(1)]).completed[9]).toBe('solved');

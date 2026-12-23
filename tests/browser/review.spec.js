@@ -22,6 +22,7 @@ test('main-game Unit 1 completion seeds exactly one FSRS card without XP',async(
  await page.locator('[data-action="part"][data-n="2"]').click();
  await page.locator('[data-action="part"][data-n="0"]').click();
  await page.locator('[data-action="check"]').click();
+ await expect(page.locator('.feedback')).toBeVisible();
  await expect(page.locator('.mission-xp')).toHaveCount(0);
  const saved=await page.evaluate(()=>({
   game:localStorage.getItem('wordquest_g7u1_v1'),
@@ -217,6 +218,7 @@ for(const review of [false,true]){
    await check.click();
    if(review)await expect(page.locator('.review-note')).toContainText('FSRS result: Again');
    else{
+    await expect(page.locator('.feedback')).toBeVisible();
     await expect(page.locator('.mission-xp')).toHaveCount(0);
     expect(JSON.parse((await snapshot())[0]).completed['0']).toBe('solved');
    }
