@@ -209,10 +209,17 @@ function saveAction(button,perform,confirmedRecord){
  const action=button.dataset.action;
  const answerAction=['choose','check','reveal'].includes(action);
  const preferenceOnly=preferenceActions.includes(action);
- // Only a wrong-choice refresh may keep queued choices from this same turn.
- // Navigation, reset, solution and all other draws invalidate the old controls.
- const admittedTurn=choiceTurn;
- const isStale=()=>button.isConnected===false&&(action!=='choose'||choiceTurn!==admittedTurn);
+ // Keep the ordered commands admitted on an unanswered choice through a
+ // wrong-feedback redraw. In particular, an already queued departure or clue
+ // must run before a later choice, even if its old button was replaced.
+ // Executing any such command uses an ordinary draw and ends this turn.
+ const admittedTurn=choiceTurn,admittedMission=state.current;
+ const carryChoiceCommand=state.tab==='play'&&puzzles[admittedMission].mode==='choice'&&
+   !rt.answer&&(rt.practice||state.completed[admittedMission]===undefined)&&
+   ['choose','hint','jump','view','zh'].includes(action);
+ const isStale=()=>carryChoiceCommand
+   ?choiceTurn!==admittedTurn||state.current!==admittedMission||state.tab!=='play'
+   :button.isConnected===false;
  const run=()=>{
    if(isStale())return;
    let restoreState={...state},restoreAttempt=copyAttempt();
@@ -232,7 +239,13 @@ function saveAction(button,perform,confirmedRecord){
        saveWarning='Progress changed. Check the latest progress before resetting. / 进度已变化，请核对后再重置。';
        draw();return;
      }
-     if(answerAction&&(reset||oldMission!==state.current||state.completed[state.current]!==undefined)){
+     if((answerAction||(carryChoiceCommand&&action==='hint'))&&
+        (reset||oldMission!==state.current||state.completed[state.current]!==undefined)){
+       draw();return;
+     }
+     // A peer reset may leave a queued destination locked. Refresh instead
+     // of leaving controls from the obsolete mission attached.
+     if(reset&&carryChoiceCommand&&action==='jump'&&Number(button.dataset.n)>state.unlocked){
        draw();return;
      }
      perform();
@@ -409,10 +422,13 @@ function wrong(){
  }
  rt.selected=[];
  if(!rt.practice)store('mistakes','drafts');
+ drawChoiceFeedback(true);
+}
+function drawChoiceFeedback(keepTurn){
  const isChoice=puzzles[state.current].mode==='choice';
  const focused=isChoice?document.activeElement:null;
  const focusIndex=focused?.dataset?.action==='choose'?Number(focused.dataset.n):null;
- draw(isChoice&&rt.tries<3);
+ draw(isChoice&&keepTurn);
  if(Number.isInteger(focusIndex)){
    const stillAvailable=$.querySelector('.options [data-action="choose"][data-n="'+focusIndex+'"]:not(:disabled)');
    if(stillAvailable)stillAvailable.focus({preventScroll:true});
@@ -441,7 +457,7 @@ function revealTranslation(button){
    copy.focus();
  }
 }
-function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':revealTranslation(b);break;case'hint':rt.hint=Math.min(2,rt.hint+1);if(!rt.practice&&state.completed[state.current]===undefined){state.drafts[state.current]={tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:rt.feedback};storePreferences('drafts');}draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
+function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':revealTranslation(b);break;case'hint':rt.hint=Math.min(2,rt.hint+1);if(!rt.practice&&state.completed[state.current]===undefined){state.drafts[state.current]={tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:rt.feedback};storePreferences('drafts');}drawChoiceFeedback(false);break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
  if(!rt.selected.length){
    rt.feedback='empty';
    $.querySelector('.attempt-warning')?.remove();

@@ -101,3 +101,62 @@ for(const leave of ['jump','peer-reset','peer-solve']){
    }
  });
 }
+
+// An intervening accepted command has priority over the old displayed answer.
+// Drive actual Enter/click input while a sibling holds the shared lock.
+for(const mode of ['key','click']){
+ for(const command of ['jump','map','hint']){
+  test('Wrong → '+command+' → old answer respects input order ('+mode+')',async({page,context,isMobile})=>{
+    const peer=await setup(page,context,isMobile);
+    const wrong=choice(page,'hiking'),right=choice(page,'camping');
+    const middle=command==='jump'?page.locator('.sidebar [data-action="jump"][data-n="7"]'):
+      command==='map'?action(page,'view'):action(page,'hint');
+    const activate=el=>mode==='key'?enter(page,el):el.click();
+    await hold(peer);
+    await activate(wrong);await activate(middle);await activate(right);
+    await release(peer,3);
+    let [u,r]=(await stored(page)).map(JSON.parse);
+    expect(u.misses).toEqual({8:1});
+    expect(u.completed[8]).toBeUndefined();
+    expect(r).toBeNull();
+    const mission=page.locator('.mission-title');
+    if(command==='jump'){
+      expect(u.current).toBe(7);
+      await expect(mission).toHaveText('Robot Test');
+      await expect(page.locator('.sidebar [data-action="jump"][data-n="7"]')).toHaveClass(/current/);
+    }else if(command==='map'){
+      expect(u.view).toBe('map');
+      await expect(page.locator('.maptile[data-n="8"]')).not.toContainText('⛺');
+    }else{
+      await expect(mission).toHaveText('Club Weekend');
+      await expect(page.locator('.hints')).toContainText('CLUE 1');
+      await expect(page.locator('.story .mission-emoji')).toHaveCount(0);
+      expect(u.drafts[8]).toMatchObject({tries:1,hint:1,wrongChoices:[0]});
+      if(mode==='key')await expect(right).toBeFocused();
+    }
+    // A *new* explicit correct answer after the intervening command is valid.
+    // Go back if we left the mission; do not count the earlier queued click.
+    if(command==='jump')await page.locator('.sidebar [data-action="jump"][data-n="8"]').click();
+    if(command==='map')await page.locator('.maptile[data-n="8"]').click();
+    await expect(right).toBeEnabled();
+    await activate(right);await drain(page);
+    await expect(page.locator('.story .mission-emoji')).toHaveText('⛺');
+    await expect(page.locator('.attempt-summary')).toContainText(command==='hint'?'1 clue used':'0 clues used');
+    [u,r]=(await stored(page)).map(JSON.parse);
+    expect(u.misses).toEqual({8:1});
+    expect(u.completed[8]).toBe('solved');
+    expect(Object.keys(r.cards)).toEqual(['u1:m8']);
+    expect(r.cards['u1:m8'].reviewCount).toBe(0);
+    expect(Object.keys(r.attempts)).toHaveLength(0);
+  });
+ }
+}
+test('A queued duplicate wrong choice does not count twice',async({page,context,isMobile})=>{
+ const peer=await setup(page,context,isMobile);
+ await hold(peer);
+ await enter(page,choice(page,'hiking'));await enter(page,choice(page,'hiking'));await enter(page,choice(page,'camping'));
+ await release(peer,3);
+ await expect(page.locator('.story .mission-emoji')).toHaveText('⛺');
+ const [u,r]=(await stored(page)).map(JSON.parse);
+ expect(u.misses).toEqual({8:1});expect(u.completed[8]).toBe('solved');expect(Object.keys(r.cards)).toEqual(['u1:m8']);
+});
