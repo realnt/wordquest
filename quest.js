@@ -171,7 +171,7 @@ function syncDraft(n){
 }
 syncDraft(state.current);
 const $=document.getElementById('root');
-let activeSave=null,saveWarning='';
+let activeSave=null,saveWarning='',choiceTurn=0;
 function store(...fields){
  const {raw,record,data}=activeSave;
  const desired={...data};
@@ -209,8 +209,19 @@ function saveAction(button,perform,confirmedRecord){
  const action=button.dataset.action;
  const answerAction=['choose','check','reveal'].includes(action);
  const preferenceOnly=preferenceActions.includes(action);
+ // Keep the ordered commands admitted on an unanswered choice through a
+ // wrong-feedback redraw. In particular, an already queued departure or clue
+ // must run before a later choice, even if its old button was replaced.
+ // Executing any such command uses an ordinary draw and ends this turn.
+ const admittedTurn=choiceTurn,admittedMission=state.current;
+ const carryChoiceCommand=state.tab==='play'&&puzzles[admittedMission].mode==='choice'&&
+   !rt.answer&&(rt.practice||state.completed[admittedMission]===undefined)&&
+   ['choose','hint','jump','view','zh'].includes(action);
+ const isStale=()=>carryChoiceCommand
+   ?choiceTurn!==admittedTurn||state.current!==admittedMission||state.tab!=='play'
+   :button.isConnected===false;
  const run=()=>{
-   if(button.isConnected===false)return;
+   if(isStale())return;
    let restoreState={...state},restoreAttempt=copyAttempt();
    try{
      try{activeSave=readSave()}catch(error){
@@ -228,7 +239,13 @@ function saveAction(button,perform,confirmedRecord){
        saveWarning='Progress changed. Check the latest progress before resetting. / 进度已变化，请核对后再重置。';
        draw();return;
      }
-     if(answerAction&&(reset||oldMission!==state.current||state.completed[state.current]!==undefined)){
+     if((answerAction||(carryChoiceCommand&&action==='hint'))&&
+        (reset||oldMission!==state.current||state.completed[state.current]!==undefined)){
+       draw();return;
+     }
+     // A peer reset may leave a queued destination locked. Refresh instead
+     // of leaving controls from the obsolete mission attached.
+     if(reset&&carryChoiceCommand&&action==='jump'&&Number(button.dataset.n)>state.unlocked){
        draw();return;
      }
      perform();
@@ -244,7 +261,7 @@ function saveAction(button,perform,confirmedRecord){
  // browsers still re-read synchronously and never write a cached snapshot.
  if(locks?.request){
    locks.request('wordquest-unit-progress',{mode:'exclusive'},run).catch(()=>{
-     if(button.isConnected===false)return;
+     if(isStale())return;
      if(preferenceOnly){perform();return;}
      saveWarning='Could not access saved progress. Reload and try again. / 无法读取进度，请刷新重试。';
      draw();
@@ -339,7 +356,9 @@ function vault(){
   return `<section class="panel pad"><div class="row"><h2 style="margin:0">Word Vault · Unit ${unit}</h2><span class="pill">${entries.length} unlocked · ${glossary.length} entries</span></div><p class="footnote"><span lang="en">Mission words unlock after their missions. Extra words unlock after the unit.</span> <span lang="zh-CN">完成对应关卡可解锁词汇；完成本单元后可查看补充词汇。</span></p>${locked?`<p class="footnote">${locked} locked / ${locked} 个未解锁</p>`:''}<input type="search" class="search" id="search" placeholder="Search unlocked words or Chinese meanings..." value="${esc(rt.query)}" aria-label="Search unlocked vocabulary" aria-controls="vault-results"><div class="vaultgrid" id="vault-results" aria-live="polite">${vaultCards(entries,rt.query)}</div></section>`;
 }
 function results(){const missed=Object.keys(state.mistakes).map(Number).filter(x=>state.mistakes[x]>0);return `<section class="panel pad"><div class="success-banner"><div style="font-size:57px">🏆</div><div class="eyebrow">UNIT ${unit} COMPLETE</div><h2>You're a Word Explorer!</h2><p>${puzzles.length} missions completed. / 本单元 ${puzzles.length} 关完成。</p><div class="stats" style="justify-content:center"><div class="pill">✓ ${completeCount()} completed</div><div class="pill">📖 ${glossary.length} textbook terms</div></div></div><div class="divider"></div><h3>Words to revisit · 值得复习</h3>${missed.length?`<div class="recap">${missed.map(n=>`<button class="btn ghost small" data-action="jump" data-n="${n}">${esc(puzzles[n].word)} ↺</button>`).join('')}</div>`:'<p class="footnote">No mistakes recorded. Try again with fewer clues!</p>'}<div class="actions">${missed.length?'<a class="btn alt" href="review.html?mode=mistakes&amp;auto=1">↺ Review my mistakes</a>':''}<a class="btn" href="index.html">Explore other units</a><button class="btn alt" data-action="view" data-view="map">Replay missions</button><button class="btn ghost" data-action="view" data-view="vault">Open vocabulary</button></div></section>`}
-function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;
+function draw(sameChoiceTurn=false){
+ if(!sameChoiceTurn)choiceTurn++;
+ document.title='Word Quest · Unit '+unit+' · '+info.title;
  if(entryUnavailable){
    $.innerHTML='<main class="container wq-page">'+window.WordQuestShell.header({home:true,unit})+
      '<section class="panel pad" role="alert"><h2 id="entry-unavailable">Check saved progress · 核对存档</h2>'+
@@ -403,7 +422,22 @@ function wrong(){
  }
  rt.selected=[];
  if(!rt.practice)store('mistakes','drafts');
- draw();
+ drawChoiceFeedback(true);
+}
+function drawChoiceFeedback(keepTurn){
+ const isChoice=puzzles[state.current].mode==='choice';
+ const focused=isChoice?document.activeElement:null;
+ const focusIndex=focused?.dataset?.action==='choose'?Number(focused.dataset.n):null;
+ draw(isChoice&&keepTurn);
+ if(Number.isInteger(focusIndex)){
+   const stillAvailable=$.querySelector('.options [data-action="choose"][data-n="'+focusIndex+'"]:not(:disabled)');
+   if(stillAvailable)stillAvailable.focus({preventScroll:true});
+   else{
+     // Keep the keyboard near the feedback; do not choose a new answer for the learner.
+     const feedback=$.querySelector('.attempt-warning');
+     if(feedback){feedback.tabIndex=-1;feedback.focus({preventScroll:true});}
+   }
+ }
 }
 function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt=freshAttempt();syncDraft(n);storePreferences('current','tab');draw();window.scrollTo({top:0,behavior:'smooth'})}
 function revealTranslation(button){
@@ -423,7 +457,7 @@ function revealTranslation(button){
    copy.focus();
  }
 }
-function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':revealTranslation(b);break;case'hint':rt.hint=Math.min(2,rt.hint+1);if(!rt.practice&&state.completed[state.current]===undefined){state.drafts[state.current]={tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:rt.feedback};storePreferences('drafts');}draw();break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
+function handleClick(b){const a=b.dataset.action,p=puzzles[state.current],n=Number(b.dataset.n);switch(a){case'view':state.tab=b.dataset.view;storePreferences('tab');draw();break;case'jump':go(n);break;case'zh':state.zh=!state.zh;storePreferences('zh');draw();break;case'translate':revealTranslation(b);break;case'hint':rt.hint=Math.min(2,rt.hint+1);if(!rt.practice&&state.completed[state.current]===undefined){state.drafts[state.current]={tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:rt.feedback};storePreferences('drafts');}drawChoiceFeedback(false);break;case'choose':if(rt.answer||rt.tries>=3||!Number.isInteger(n)||n<0||n>=p.options.length||rt.wrongChoices.includes(n))break;if(n===p.answer)mark();else{rt.wrongChoices.push(n);wrong();}break;case'part':if(!rt.selected.includes(n)){rt.feedback='';rt.selected.push(n);}draw();break;case'remove':rt.selected.splice(n,1);draw();break;case'clear':rt.selected=[];draw();break;case'check':{if(p.mode!=='build'||rt.answer||rt.tries>=3)break;
  if(!rt.selected.length){
    rt.feedback='empty';
    $.querySelector('.attempt-warning')?.remove();
