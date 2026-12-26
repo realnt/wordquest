@@ -147,8 +147,17 @@
      (mode==='today'&&!completed?missionReturn():'')+
      `<a class="btn ghost" href="index.html">All units</a></div></section>`;
  }
- function turnKey(s){
-   return (mode==='today'?'today:'+s.day:'mistakes:'+s.token)+':'+s.cursor+':'+s.ids[s.cursor];
+ const turnKey=memory.turnKey;
+ let pending=false,releasePending=null;
+ function warnOnLeave(e){e.preventDefault();e.returnValue='';}
+ function setPending(value){
+   if(pending===value)return;
+   pending=value;
+   if(value)window.addEventListener('beforeunload',warnOnLeave);
+   else{
+     window.removeEventListener('beforeunload',warnOnLeave);
+     if(releasePending){releasePending();releasePending=null;}
+   }
  }
  function syncDraft(d){
    if(!d||d.id!==currentId)return;
@@ -235,7 +244,12 @@
  }
  function draw(){
    const loaded=state();
-   const body=!loaded.ok?
+   const queue=loaded.ok&&session(loaded.state);
+   const stale=pending&&loaded.ok&&(!allowedSession(queue)||turnKey(queue)!==rt.turn);
+   const body=stale?
+     '<section class="panel pad"><p>This review turn has changed. Your unsaved attempt cannot be added to a different turn. <span lang="zh-CN">这道复习题已切换，本页未保存的尝试不会记入另一题。</span></p>'+
+     '<button class="btn" data-action="leave-stale">Return without saving · 不保存并返回</button></section>':
+     !loaded.ok?
      `<section class="panel pad"><h2>Review storage unavailable</h2><p>`+
      esc(loaded.reason)+`. We will not overwrite it. Existing mission progress is safe.</p>`+
      `<a href="index.html">Return to units</a></section>`:
@@ -245,7 +259,8 @@
      shell.header({home:true})+
      `<section class="review-banner"><span class="eyebrow">WORD QUEST · REVIEW LAB</span>`+
      `<h1>Today's practice · 每日复习</h1><p>Small steps, stronger memory.</p></section>`+
-     (error?`<div class="warn" role="alert">`+esc(error)+`</div>`:'')+
+     (error?`<div class="warn" role="alert">`+esc(error)+
+       (pending&&!stale?' <button type="button" data-action="retry-draft">Retry save · 重试保存</button>':'')+`</div>`:'')+
      body+shell.footer()+`</main>`;
    document.title='Word Quest · Review';
  }
@@ -259,7 +274,7 @@
    const attemptId=rt.turn;
    const outcome=memory.recordReview(localStorage,{...candidate,finished:true,
      correct:!revealed,revealed,wrongCount:rt.tries,hintsUsed:rt.hint,
-     attemptId,mode},new Date());
+     attemptId,expectedTurn:rt.turn,mode},new Date());
    rt.busy=false;
    if(!outcome.ok||!outcome.saved){
      error='Could not save review ('+(outcome.reason||'unknown')+
@@ -276,7 +291,16 @@
        p.word.replace(/\s+/g,'').toLowerCase();
  }
  function persistDraft(){
-   try{memory.saveDraft(localStorage,mode,currentId,{tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:rt.feedback});}catch(_){}
+   let result;
+   try{result=memory.saveDraft(localStorage,mode,currentId,{tries:rt.tries,hint:rt.hint,
+     wrongChoices:[...rt.wrongChoices],feedback:rt.feedback},rt.turn);}catch(_){}
+   if(!result?.ok||!result.saved){
+     setPending(true);
+     error='Attempt not saved. Keep this tab open and retry. This tab has not marked the review complete. 本次尝试未保存，请保留本页并重试，尚未记为完成。';
+     return false;
+   }
+   syncDraft(session(result.state).draft);
+   setPending(false);error='';return true;
  }
  function wrong(){
    if(rt.tries>=3)return;
@@ -285,6 +309,16 @@
  }
  function handle(b){
    const action=b.dataset.action,idx=Number(b.dataset.n);
+   if(action==='leave-stale'&&pending){
+     const shared=state(),s=shared.ok&&session(shared.state);
+     if(shared.ok&&(!allowedSession(s)||turnKey(s)!==rt.turn)){
+       setPending(false);stage='overview';currentId=null;rt=attempt();error='';draw();
+     }
+     return;
+   }
+   // Never clear this turn or accept a new answer while its evidence exists only in memory.
+   if(pending&&!persistDraft()){draw();return;}
+   if(action==='retry-draft'){draw();return;}
    if(action==='begin-today'){start('today');return;}
    if(action==='begin-mistakes'){start('mistakes');return;}
    if(action==='exit'){stage='overview';currentId=null;rt=attempt();error='';draw();return;}
@@ -337,7 +371,23 @@
  function withProgressLock(run){
    if(!navigator.locks?.request){run();return;}
    // Use the mission writer's lock: seeding and reviewing share the same key.
-   navigator.locks.request('wordquest-unit-progress',{mode:'exclusive'},run).catch(()=>{
+   navigator.locks.request('wordquest-unit-progress',{mode:'exclusive'},async()=>{
+     const name=rt.turn&&'wordquest-pending:'+rt.turn;
+     if(name&&!pending&&(await navigator.locks.query()).held.some(lock=>lock.name===name)){
+       error='Another tab has unsaved attempts on this question. Retry saving there first. 另一标签页有未保存的尝试，请先在那里重试保存。';
+       draw();return;
+     }
+     run();
+     // Protect only the affected turn. Other tabs cannot rate it clean while the
+     // failed writer is open, but unrelated reviews and mission saves can continue.
+     if(pending&&!releasePending){
+       await new Promise((ready,reject)=>{
+         navigator.locks.request('wordquest-pending:'+rt.turn,()=>new Promise(release=>{
+           releasePending=release;ready();
+         })).catch(reject);
+       });
+     }
+   }).catch(()=>{
      error='Could not access review progress. Reload and try again.';draw();
    });
  }

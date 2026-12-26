@@ -231,6 +231,13 @@
       // A different tab may already have used help or missed on this item.
       // Derive the rating from the same snapshot that advances the cursor.
       const queue=input.mode==='today'?state.session:state.mistakesSession;
+      // The UI supplied an exact turn. Validate against the transaction's snapshot
+      // even when an older tab cleared the mistakes queue before this read.
+      if (has(input,'expectedTurn') && (!queue || queue.kind!==input.mode ||
+          !Array.isArray(queue.ids) || queue.ids[queue.cursor]!==candidate.id ||
+          turnKey(queue)!==input.expectedTurn)) {
+        return {changed:false,reason:'not-current-session-item'};
+      }
       const draft=queue?.draft?.id===candidate.id?queue.draft:null;
       const rating=core.gradeAttempt({...input,
         wrongCount:Math.max(Number(input.wrongCount)||0,Number(draft?.tries)||0),
@@ -290,12 +297,15 @@
       details:{rating,recovered}};
     });
   }
-  function saveDraft(storage, mode, id, draft) {
+  function turnKey(s) {
+    return (s.kind==='today'?'today:'+s.day:'mistakes:'+s.token)+':'+s.cursor+':'+s.ids[s.cursor];
+  }
+  function saveDraft(storage, mode, id, draft, expectedTurn) {
     if (mode !== 'today' && mode !== 'mistakes') return {ok:false,reason:'invalid-review-mode'};
     return transact(storage, state => {
       const current = mode === 'today' ? state.session : state.mistakesSession;
       if (!current || current.kind !== mode || !Array.isArray(current.ids) ||
-          current.ids[current.cursor] !== id) {
+          current.ids[current.cursor] !== id || turnKey(current) !== expectedTurn) {
         return {changed:false,reason:'not-current-session-item'};
       }
       const cleanDraft = {
@@ -306,6 +316,13 @@
           ? draft.wrongChoices.filter(x => Number.isInteger(x) && x >= 0) : [],
         feedback: draft?.feedback === 'wrong' ? 'wrong' : ''
       };
+      const old=current.draft;
+      if (old && old.id===id) {
+        cleanDraft.wrongChoices=[...new Set([...(Array.isArray(old.wrongChoices)?old.wrongChoices:[]),...cleanDraft.wrongChoices])];
+        cleanDraft.tries=Math.min(3,Math.max(cleanDraft.tries,Number(old.tries)||0,cleanDraft.wrongChoices.length));
+        cleanDraft.hint=Math.min(2,Math.max(cleanDraft.hint,Number(old.hint)||0));
+        if(old.feedback==='wrong')cleanDraft.feedback='wrong';
+      }
       const nextSession = {...current, draft: cleanDraft};
       return {
         changed: true,
@@ -316,5 +333,5 @@
     });
   }
   return Object.freeze({read,migrate,seedFirstCompletion,startToday,
-    startMistakes,recordReview,saveDraft});
+    startMistakes,recordReview,saveDraft,turnKey});
 });
