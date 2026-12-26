@@ -47,6 +47,8 @@ test('X01/X02/X03: legacy unit and review saves migrate to schema 2 without XP, 
  await page.goto('/review.html');
  await expect(page.locator('body')).not.toContainText(/\bXP\b/);
  await page.locator('[data-action="begin-today"]').click();
+ // The click queues an async Web Lock; the question renders only after migration and session setup.
+ await expect(page.locator('.review-step')).toBeVisible();
  const rev=await page.evaluate(()=>JSON.parse(localStorage.getItem('wordquest_review_v1')));
  expect(rev.schema).toBe(2);
  expect('bonus' in rev).toBe(false);
