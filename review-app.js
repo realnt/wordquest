@@ -160,10 +160,12 @@
    }
  }
  function syncDraft(d){
-   if(!d||d.id!==currentId)return;
+   if(!d||d.id!==currentId)return false;
+   const tries=rt.tries,hint=rt.hint,wrongCount=rt.wrongChoices.length;
    rt.tries=Math.max(rt.tries,Number.isInteger(d.tries)?d.tries:0);
    rt.hint=Math.max(rt.hint,Number.isInteger(d.hint)?d.hint:0);
    if(Array.isArray(d.wrongChoices))rt.wrongChoices=[...new Set([...rt.wrongChoices,...d.wrongChoices])];
+   return tries!==rt.tries||hint!==rt.hint||wrongCount!==rt.wrongChoices.length;
  }
  function current(s){
    if(!allowedSession(s))return `<section class="panel pad"><h2>No review session</h2>`+
@@ -317,6 +319,7 @@
      return;
    }
    // Never clear this turn or accept a new answer while its evidence exists only in memory.
+   const recoveringDraft=pending;
    if(pending&&!persistDraft()){draw();return;}
    if(action==='retry-draft'){draw();return;}
    if(action==='begin-today'){start('today');return;}
@@ -333,7 +336,7 @@
      error='The review changed in another tab. Check the current question.';
      currentId=null;rt=attempt();draw();return;
    }
-   syncDraft(s.draft);
+   const sharedChanged=syncDraft(s.draft);
    // A previously enabled control may now be exhausted or already tried.
    if((action==='hint'&&rt.hint>=2)||(['choose','check'].includes(action)&&rt.tries>=3)||
       (action==='choose'&&rt.wrongChoices.includes(idx))){draw();return;}
@@ -354,7 +357,12 @@
    if(action==='remove'&&Number.isInteger(idx)&&idx>=0&&idx<rt.selected.length){
      rt.selected.splice(idx,1);draw();return;
    }
-   if(action==='clear'){rt.selected=[];draw();return;}
+   if(action==='clear'){
+     // An empty board needs no repaint. Keep the current Check control alive
+     // for a keyboard/click action already queued on this same review turn.
+     if(rt.selected.length||recoveringDraft||sharedChanged){rt.selected=[];draw();}
+     return;
+   }
    if(action==='check'&&p.mode==='build'&&rt.tries<3){
      if(!rt.selected.length){
        rt.feedback='empty';
