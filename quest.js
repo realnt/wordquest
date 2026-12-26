@@ -171,7 +171,7 @@ function syncDraft(n){
 }
 syncDraft(state.current);
 const $=document.getElementById('root');
-let activeSave=null,saveWarning='';
+let activeSave=null,saveWarning='',choiceTurn=0;
 function store(...fields){
  const {raw,record,data}=activeSave;
  const desired={...data};
@@ -209,8 +209,12 @@ function saveAction(button,perform,confirmedRecord){
  const action=button.dataset.action;
  const answerAction=['choose','check','reveal'].includes(action);
  const preferenceOnly=preferenceActions.includes(action);
+ // Only a wrong-choice refresh may keep queued choices from this same turn.
+ // Navigation, reset, solution and all other draws invalidate the old controls.
+ const admittedTurn=choiceTurn;
+ const isStale=()=>button.isConnected===false&&(action!=='choose'||choiceTurn!==admittedTurn);
  const run=()=>{
-   if(button.isConnected===false)return;
+   if(isStale())return;
    let restoreState={...state},restoreAttempt=copyAttempt();
    try{
      try{activeSave=readSave()}catch(error){
@@ -244,7 +248,7 @@ function saveAction(button,perform,confirmedRecord){
  // browsers still re-read synchronously and never write a cached snapshot.
  if(locks?.request){
    locks.request('wordquest-unit-progress',{mode:'exclusive'},run).catch(()=>{
-     if(button.isConnected===false)return;
+     if(isStale())return;
      if(preferenceOnly){perform();return;}
      saveWarning='Could not access saved progress. Reload and try again. / 无法读取进度，请刷新重试。';
      draw();
@@ -339,7 +343,9 @@ function vault(){
   return `<section class="panel pad"><div class="row"><h2 style="margin:0">Word Vault · Unit ${unit}</h2><span class="pill">${entries.length} unlocked · ${glossary.length} entries</span></div><p class="footnote"><span lang="en">Mission words unlock after their missions. Extra words unlock after the unit.</span> <span lang="zh-CN">完成对应关卡可解锁词汇；完成本单元后可查看补充词汇。</span></p>${locked?`<p class="footnote">${locked} locked / ${locked} 个未解锁</p>`:''}<input type="search" class="search" id="search" placeholder="Search unlocked words or Chinese meanings..." value="${esc(rt.query)}" aria-label="Search unlocked vocabulary" aria-controls="vault-results"><div class="vaultgrid" id="vault-results" aria-live="polite">${vaultCards(entries,rt.query)}</div></section>`;
 }
 function results(){const missed=Object.keys(state.mistakes).map(Number).filter(x=>state.mistakes[x]>0);return `<section class="panel pad"><div class="success-banner"><div style="font-size:57px">🏆</div><div class="eyebrow">UNIT ${unit} COMPLETE</div><h2>You're a Word Explorer!</h2><p>${puzzles.length} missions completed. / 本单元 ${puzzles.length} 关完成。</p><div class="stats" style="justify-content:center"><div class="pill">✓ ${completeCount()} completed</div><div class="pill">📖 ${glossary.length} textbook terms</div></div></div><div class="divider"></div><h3>Words to revisit · 值得复习</h3>${missed.length?`<div class="recap">${missed.map(n=>`<button class="btn ghost small" data-action="jump" data-n="${n}">${esc(puzzles[n].word)} ↺</button>`).join('')}</div>`:'<p class="footnote">No mistakes recorded. Try again with fewer clues!</p>'}<div class="actions">${missed.length?'<a class="btn alt" href="review.html?mode=mistakes&amp;auto=1">↺ Review my mistakes</a>':''}<a class="btn" href="index.html">Explore other units</a><button class="btn alt" data-action="view" data-view="map">Replay missions</button><button class="btn ghost" data-action="view" data-view="vault">Open vocabulary</button></div></section>`}
-function draw(){document.title='Word Quest · Unit '+unit+' · '+info.title;
+function draw(sameChoiceTurn=false){
+ if(!sameChoiceTurn)choiceTurn++;
+ document.title='Word Quest · Unit '+unit+' · '+info.title;
  if(entryUnavailable){
    $.innerHTML='<main class="container wq-page">'+window.WordQuestShell.header({home:true,unit})+
      '<section class="panel pad" role="alert"><h2 id="entry-unavailable">Check saved progress · 核对存档</h2>'+
@@ -403,7 +409,19 @@ function wrong(){
  }
  rt.selected=[];
  if(!rt.practice)store('mistakes','drafts');
- draw();
+ const isChoice=puzzles[state.current].mode==='choice';
+ const focused=isChoice?document.activeElement:null;
+ const focusIndex=focused?.dataset?.action==='choose'?Number(focused.dataset.n):null;
+ draw(isChoice&&rt.tries<3);
+ if(Number.isInteger(focusIndex)){
+   const stillAvailable=$.querySelector('.options [data-action="choose"][data-n="'+focusIndex+'"]:not(:disabled)');
+   if(stillAvailable)stillAvailable.focus({preventScroll:true});
+   else{
+     // Keep the keyboard near the feedback; do not choose a new answer for the learner.
+     const feedback=$.querySelector('.attempt-warning');
+     if(feedback){feedback.tabIndex=-1;feedback.focus({preventScroll:true});}
+   }
+ }
 }
 function go(n){if(n>state.unlocked||n<0||n>=puzzles.length)return;state.current=n;state.tab='play';rt=freshAttempt();syncDraft(n);storePreferences('current','tab');draw();window.scrollTo({top:0,behavior:'smooth'})}
 function revealTranslation(button){
