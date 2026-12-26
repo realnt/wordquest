@@ -224,3 +224,44 @@ test('same-day mistakes can be practiced but never double-rate FSRS',()=>{
 });
 
 console.log('FSRS persistence suite complete.');
+
+test('a stale review answer respects shared hint and wrong-attempt evidence exactly once',()=>{
+ for(const [tries,hint,expected] of [[0,1,'Hard'],[1,0,'Again'],[1,1,'Again']]){
+  const st=memory();
+  M.startToday(st,[candidate],now);
+  const turn=M.turnKey(M.read(st).state.session);
+  assert.equal(M.saveDraft(st,'today',candidate.id,{tries,hint,wrongChoices:tries?[1]:[]},turn).saved,true);
+  const stale={...word,...good,attemptId:'today:stale',mode:'today',wrongCount:0,hintsUsed:0};
+  const result=M.recordReview(st,stale,now);
+  assert.equal(result.rating,expected);
+  assert.equal(result.state.cards[candidate.id].reviewCount,1);
+  assert.equal(result.state.session.cursor,1);
+  const stored=st.getItem(C.REVIEW_KEY);
+  assert.equal(M.recordReview(st,stale,now).saved,false);
+  assert.equal(st.getItem(C.REVIEW_KEY),stored);
+ }
+});
+
+test('retry merges persisted evidence and never writes to a replacement turn',()=>{
+ const st=memory();M.startToday(st,[candidate],now);
+ const turn=M.turnKey(M.read(st).state.session);
+ assert.equal(M.saveDraft(st,'today',candidate.id,{tries:1,wrongChoices:[1],feedback:'wrong'},turn).saved,true);
+ const result=M.saveDraft(st,'today',candidate.id,{tries:1,hint:1,wrongChoices:[2]},turn);
+ assert.deepEqual(result.state.session.draft,{id:candidate.id,tries:2,hint:1,wrongChoices:[1,2],feedback:'wrong'});
+ const untouched=st.getItem(C.REVIEW_KEY);
+ assert.equal(M.saveDraft(st,'today',candidate.id,{tries:3},turn+'-old').saved,false);
+ assert.equal(st.getItem(C.REVIEW_KEY),untouched);
+});
+
+test('a provided mistakes turn cannot rate after its queue disappears; legacy unbound use is unchanged',()=>{
+ const st=memory();
+ const start=M.startMistakes(st,[candidate],now);
+ const expectedTurn=M.turnKey(start.state.mistakesSession);
+ const replaced={...start.state,mistakesSession:null};
+ st.setItem(C.REVIEW_KEY,JSON.stringify(replaced));const before=st.getItem(C.REVIEW_KEY);
+ const input={...word,...good,attemptId:expectedTurn,mode:'mistakes'};
+ const result=M.recordReview(st,{...input,expectedTurn},now);
+ assert.equal(result.saved,false);assert.equal(result.reason,'not-current-session-item');
+ assert.equal(st.getItem(C.REVIEW_KEY),before);
+ assert.equal(M.recordReview(st,input,now).saved,true);
+});

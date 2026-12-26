@@ -277,13 +277,19 @@ function emptyBuildMessage(){
 }
 function build(p){return `<div><div class="board" aria-label="Selected word parts">${rt.selected.length?rt.selected.map((i,j)=>`<button class="answer-token" data-action="remove" data-n="${j}" title="Remove this part">${esc(p.parts[i])} ×</button>`).join(''):'<span class="empty">Tap word parts in order / 按顺序点击词块</span>'}</div><div class="tokens">${p.parts.map((part,i)=>`<button class="token ${rt.selected.includes(i)?'selected':''}" data-action="part" data-n="${i}" ${rt.answer||rt.tries>=3||rt.selected.includes(i)?'disabled':''}>${esc(part)}</button>`).join('')}</div><div class="actions"><button class="btn" data-action="check" ${rt.answer||rt.tries>=3?'disabled':''}>Check the word</button><button class="btn ghost" data-action="clear" ${rt.answer?'disabled':''}>Clear</button></div><div class="build-prompt ${rt.feedback==='empty'?'warn':''}" role="status">${rt.feedback==='empty'?emptyBuildMessage():''}</div></div>`}
 function solved(p){
+ // A completed card stores an outcome, not a history of attempts. A fresh
+ // page's zeroed counters are not evidence of independent recall.
+ const historical=!rt.answer;
+ const outcome=state.completed[state.current];
+ const revealed=historical?outcome==='revealed':rt.revealedSolution;
+ const unknown=historical&&outcome==='unknown';
  const actions=`<div class="actions"><button class="btn" data-action="next">${state.current===puzzles.length-1?'See my results':'Next mission →'}</button><button class="btn ghost" data-action="replay">Replay</button></div>`;
- const attemptNote=(!rt.practice&&!rt.revealedSolution)
+ const attemptNote=(!historical&&!rt.practice&&!revealed)
   ?`<p class="attempt-summary">${rt.tries===0&&rt.hint===0
      ?'First try, no clues'+(state.zh?' · <span lang="zh-CN">一次通过，未使用提示</span>':'')
      :`${rt.tries} ${rt.tries===1?'wrong try':'wrong tries'} · ${rt.hint} ${rt.hint===1?'clue':'clues'} used`+
       (state.zh?` · <span lang="zh-CN">答错 ${rt.tries} 次，使用 ${rt.hint} 次提示</span>`:'')}</p>`:'';
- return `<div class="feedback"><div role="status"><h3 tabindex="-1">${rt.practice?'✓ Practice complete':rt.revealedSolution?'🔍 Solution unlocked':'✓ Discovery unlocked!'}</h3>${attemptNote}${rt.practice?'<p class="practice-note">Practice only — mission progress is unchanged.</p>':''}${rt.revealedSolution&&!rt.practice?`<div class="practice-note reveal-note" role="note">Solution revealed. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">已查看答案。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${rt.revealedSolution?'Learn from this example.':'Nice reasoning.'}</p></div>
+ return `<div class="feedback"><div role="status"><h3 tabindex="-1">${rt.practice?'✓ Practice complete':revealed?'🔍 Solution unlocked':unknown?'✓ Mission completed':'✓ Discovery unlocked!'}</h3>${attemptNote}${rt.practice?'<p class="practice-note">Practice only — mission progress is unchanged.</p>':''}${revealed&&!rt.practice?`<div class="practice-note reveal-note" role="note">Solution revealed. Tap Replay to try it on your own.${state.zh?'<div class="cn" lang="zh-CN" style="border:0;padding-left:0">已查看答案。点击 Replay 可以自己再试一次。</div>':''}</div>`:''}<p class="explanation"><strong>${esc(p.word)}</strong> · ${revealed?'Learn from this example.':historical?'Review this discovery.':'Nice reasoning.'}</p></div>
  ${actions}
  <details class="solution-details"><summary>Full explanation${state.zh?' · 完整解析':''}</summary>
  <div class="label">Explanation · 答题解释</div>${wordText(p.explain,p.explainZh,'exp')}<div class="storynote"><div class="note-title">✧ ${esc(p.tag.toUpperCase())} · HOW IT WORKS</div>${wordText(p.connection,p.connectionZh,'connection')}</div>
