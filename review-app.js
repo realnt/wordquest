@@ -147,6 +147,26 @@
      (mode==='today'&&!completed?missionReturn():'')+
      `<a class="btn ghost" href="index.html">All units</a></div></section>`;
  }
+ const turnKey=memory.turnKey;
+ let pending=false,releasePending=null;
+ function warnOnLeave(e){e.preventDefault();e.returnValue='';}
+ function setPending(value){
+   if(pending===value)return;
+   pending=value;
+   if(value)window.addEventListener('beforeunload',warnOnLeave);
+   else{
+     window.removeEventListener('beforeunload',warnOnLeave);
+     if(releasePending){releasePending();releasePending=null;}
+   }
+ }
+ function syncDraft(d){
+   if(!d||d.id!==currentId)return false;
+   const tries=rt.tries,hint=rt.hint,wrongCount=rt.wrongChoices.length;
+   rt.tries=Math.max(rt.tries,Number.isInteger(d.tries)?d.tries:0);
+   rt.hint=Math.max(rt.hint,Number.isInteger(d.hint)?d.hint:0);
+   if(Array.isArray(d.wrongChoices))rt.wrongChoices=[...new Set([...rt.wrongChoices,...d.wrongChoices])];
+   return tries!==rt.tries||hint!==rt.hint||wrongCount!==rt.wrongChoices.length;
+ }
  function current(s){
    if(!allowedSession(s))return `<section class="panel pad"><h2>No review session</h2>`+
      `<p>Select a practice mode to begin.</p><button class="btn" data-action="exit">Review menu</button></section>`;
@@ -155,16 +175,15 @@
    if(!p||!candidate) return `<section class="panel pad"><h2>Content changed</h2>`+
      `<p>Review item is no longer available. Your saved data was not overwritten.</p>`+
      `<button class="btn" data-action="exit">Review overview</button></section>`;
-   if(currentId!==id){
+   if(currentId!==id||rt.turn!==turnKey(s)){
      rt=attempt();
      currentId=id;
      if(s.draft&&s.draft.id===id){
-       rt.tries=Number.isInteger(s.draft.tries)?s.draft.tries:0;
-       rt.hint=Number.isInteger(s.draft.hint)?s.draft.hint:0;
-       rt.wrongChoices=Array.isArray(s.draft.wrongChoices)?[...s.draft.wrongChoices]:[];
+       syncDraft(s.draft);
        rt.feedback=s.draft.feedback==='wrong'?'wrong':'';
      }
    }
+   rt.turn=turnKey(s);
    return question(p,candidate,s);
  }
  function question(p,c,s){
@@ -227,7 +246,12 @@
  }
  function draw(){
    const loaded=state();
-   const body=!loaded.ok?
+   const queue=loaded.ok&&session(loaded.state);
+   const stale=pending&&loaded.ok&&(!allowedSession(queue)||turnKey(queue)!==rt.turn);
+   const body=stale?
+     '<section class="panel pad"><p>This review turn has changed. Your unsaved attempt cannot be added to a different turn. <span lang="zh-CN">这道复习题已切换，本页未保存的尝试不会记入另一题。</span></p>'+
+     '<button class="btn" data-action="leave-stale">Return without saving · 不保存并返回</button></section>':
+     !loaded.ok?
      `<section class="panel pad"><h2>Review storage unavailable</h2><p>`+
      esc(loaded.reason)+`. We will not overwrite it. Existing mission progress is safe.</p>`+
      `<a href="index.html">Return to units</a></section>`:
@@ -237,7 +261,8 @@
      shell.header({home:true})+
      `<section class="review-banner"><span class="eyebrow">WORD QUEST · REVIEW LAB</span>`+
      `<h1>Today's practice · 每日复习</h1><p>Small steps, stronger memory.</p></section>`+
-     (error?`<div class="warn" role="alert">`+esc(error)+`</div>`:'')+
+     (error?`<div class="warn" role="alert">`+esc(error)+
+       (pending&&!stale?' <button type="button" data-action="retry-draft">Retry save · 重试保存</button>':'')+`</div>`:'')+
      body+shell.footer()+`</main>`;
    document.title='Word Quest · Review';
  }
@@ -246,13 +271,12 @@
    const p=data.mission(currentId),candidate=byId.get(currentId),loaded=state();
    if(!p||!candidate||!loaded.ok){error='Review data unavailable.';draw();return;}
    const s=session(loaded.state);
-   if(!allowedSession(s)||s.ids[s.cursor]!==currentId){error='Session changed in another tab. Reload to continue.';draw();return;}
+   if(!allowedSession(s)||turnKey(s)!==rt.turn){error='Session changed in another tab. Reload to continue.';draw();return;}
    rt.busy=true;
-   const attemptId=(mode==='today'?'today:'+s.day:'mistakes:'+s.token)+
-     ':'+s.cursor+':'+currentId;
+   const attemptId=rt.turn;
    const outcome=memory.recordReview(localStorage,{...candidate,finished:true,
      correct:!revealed,revealed,wrongCount:rt.tries,hintsUsed:rt.hint,
-     attemptId,mode},new Date());
+     attemptId,expectedTurn:rt.turn,mode},new Date());
    rt.busy=false;
    if(!outcome.ok||!outcome.saved){
      error='Could not save review ('+(outcome.reason||'unknown')+
@@ -269,16 +293,35 @@
        p.word.replace(/\s+/g,'').toLowerCase();
  }
  function persistDraft(){
-   try{memory.saveDraft(localStorage,mode,currentId,{tries:rt.tries,hint:rt.hint,wrongChoices:[...rt.wrongChoices],feedback:rt.feedback});}catch(_){}
+   let result;
+   try{result=memory.saveDraft(localStorage,mode,currentId,{tries:rt.tries,hint:rt.hint,
+     wrongChoices:[...rt.wrongChoices],feedback:rt.feedback},rt.turn);}catch(_){}
+   if(!result?.ok||!result.saved){
+     setPending(true);
+     error='Attempt not saved. Keep this tab open and retry. This tab has not marked the review complete. 本次尝试未保存，请保留本页并重试，尚未记为完成。';
+     return false;
+   }
+   syncDraft(session(result.state).draft);
+   setPending(false);error='';return true;
  }
  function wrong(){
    if(rt.tries>=3)return;
    rt.feedback='wrong';
    rt.tries++;rt.selected=[];persistDraft();draw();
  }
- node.addEventListener('click',event=>{
-   const b=event.target.closest('[data-action]');if(!b)return;
+ function handle(b){
    const action=b.dataset.action,idx=Number(b.dataset.n);
+   if(action==='leave-stale'&&pending){
+     const shared=state(),s=shared.ok&&session(shared.state);
+     if(shared.ok&&(!allowedSession(s)||turnKey(s)!==rt.turn)){
+       setPending(false);stage='overview';currentId=null;rt=attempt();error='';draw();
+     }
+     return;
+   }
+   // Never clear this turn or accept a new answer while its evidence exists only in memory.
+   const recoveringDraft=pending;
+   if(pending&&!persistDraft()){draw();return;}
+   if(action==='retry-draft'){draw();return;}
    if(action==='begin-today'){start('today');return;}
    if(action==='begin-mistakes'){start('mistakes');return;}
    if(action==='exit'){stage='overview';currentId=null;rt=attempt();error='';draw();return;}
@@ -288,6 +331,15 @@
      rt.revealed[b.dataset.id]=!rt.revealed[b.dataset.id];draw();return;
    }
    if(stage!=='session'||rt.answer||rt.busy)return;
+   const shared=state(), s=shared.ok&&session(shared.state);
+   if(!allowedSession(s)||turnKey(s)!==rt.turn){
+     error='The review changed in another tab. Check the current question.';
+     currentId=null;rt=attempt();draw();return;
+   }
+   const sharedChanged=syncDraft(s.draft);
+   // A previously enabled control may now be exhausted or already tried.
+   if((action==='hint'&&rt.hint>=2)||(['choose','check'].includes(action)&&rt.tries>=3)||
+      (action==='choose'&&rt.wrongChoices.includes(idx))){draw();return;}
    const p=data.mission(currentId);if(!p)return;
    if(action==='hint'){rt.hint=Math.min(2,rt.hint+1);persistDraft();draw();return;}
    if(action==='choose'){
@@ -305,7 +357,12 @@
    if(action==='remove'&&Number.isInteger(idx)&&idx>=0&&idx<rt.selected.length){
      rt.selected.splice(idx,1);draw();return;
    }
-   if(action==='clear'){rt.selected=[];draw();return;}
+   if(action==='clear'){
+     // An empty board needs no repaint. Keep the current Check control alive
+     // for a keyboard/click action already queued on this same review turn.
+     if(rt.selected.length||recoveringDraft||sharedChanged){rt.selected=[];draw();}
+     return;
+   }
    if(action==='check'&&p.mode==='build'&&rt.tries<3){
      if(!rt.selected.length){
        rt.feedback='empty';
@@ -318,6 +375,33 @@
      if(checkBuild(p))submit(false);else wrong();return;
    }
    if(action==='reveal'&&rt.tries>=3)submit(true);
+ }
+ function withProgressLock(run){
+   if(!navigator.locks?.request){run();return;}
+   // Use the mission writer's lock: seeding and reviewing share the same key.
+   navigator.locks.request('wordquest-unit-progress',{mode:'exclusive'},async()=>{
+     const name=rt.turn&&'wordquest-pending:'+rt.turn;
+     if(name&&!pending&&(await navigator.locks.query()).held.some(lock=>lock.name===name)){
+       error='Another tab has unsaved attempts on this question. Retry saving there first. 另一标签页有未保存的尝试，请先在那里重试保存。';
+       draw();return;
+     }
+     run();
+     // Protect only the affected turn. Other tabs cannot rate it clean while the
+     // failed writer is open, but unrelated reviews and mission saves can continue.
+     if(pending&&!releasePending){
+       await new Promise((ready,reject)=>{
+         navigator.locks.request('wordquest-pending:'+rt.turn,()=>new Promise(release=>{
+           releasePending=release;ready();
+         })).catch(reject);
+       });
+     }
+   }).catch(()=>{
+     error='Could not access review progress. Reload and try again.';draw();
+   });
+ }
+ node.addEventListener('click',event=>{
+   const b=event.target.closest('[data-action]');if(!b)return;
+   withProgressLock(()=>{if(b.isConnected)handle(b);});
  });
- if(args.get('auto')==='1')start(mode);else draw();
+ if(args.get('auto')==='1')withProgressLock(()=>start(mode));else draw();
 })();
