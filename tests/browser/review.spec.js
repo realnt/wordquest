@@ -224,3 +224,45 @@ for(const review of [false,true]){
    }
  });
 }
+
+
+test('Review: empty Clear preserves a queued keyboard check on the same turn',async({page,context})=>{
+ await setLegacy(page,1);
+ await page.goto('/review.html?mode=today&auto=1');
+ const check=page.getByRole('button',{name:'Check the word'});
+ const clear=page.locator('[data-action="clear"]');
+ const part=page.locator('[data-action="part"][data-n="0"]');
+ const snapshot=()=>page.evaluate(()=>[
+   localStorage.getItem('wordquest_g7u1_v1'),localStorage.getItem('wordquest_review_v1')
+ ]);
+ await part.click();
+ await check.click();
+ await expect(page.getByText(/Not quite/)).toBeVisible();
+ const afterMiss=await snapshot();
+ test.skip(!await page.evaluate(()=>Boolean(navigator.locks)),'Requires native Web Locks for same-origin contention');
+ const peer=await context.newPage();
+ await peer.goto('/index.html');
+ await peer.evaluate(()=>new Promise(ready=>{
+   navigator.locks.request('wordquest-unit-progress',async()=>{
+     await new Promise(release=>{window.releaseReviewLock=release;ready();});
+   });
+ }));
+ try{
+   await clear.click();
+   await check.press('Enter');
+   // Both real user actions are queued while the other tab holds the lock.
+   expect(await page.evaluate(async()=>
+     (await navigator.locks.query()).pending.filter(l=>l.name==='wordquest-unit-progress').length
+   )).toBe(2);
+ }finally{await peer.evaluate(()=>window.releaseReviewLock());}
+ await expect(page.locator('.build-prompt')).toHaveText('Select word parts before checking.');
+ await expect(page.getByText(/Not quite/)).not.toBeVisible();
+ await expect(check).toBeFocused();
+ expect(await snapshot()).toEqual(afterMiss);
+ // A non-empty Clear must still clear the board and cost no extra try.
+ await part.click();
+ await expect(page.locator('.board .answer-token')).toHaveCount(1);
+ await clear.click();
+ await expect(page.locator('.board .empty')).toBeVisible();
+ expect(await snapshot()).toEqual(afterMiss);
+});
