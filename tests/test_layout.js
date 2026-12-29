@@ -213,11 +213,47 @@ partialCtx.window=partialCtx;
 vm.createContext(partialCtx);
 vm.runInContext(read('site-shell.js'),partialCtx);
 vm.runInContext(read('review-core.js'),partialCtx);
-partialCtx.WORDQUEST_CONTENT={meta:{},missions:{},glossaries:{}};
-partialCtx.WordQuestUnit1={missions:[],glossary:{}};
+vm.runInContext(read('content.js'),partialCtx);
+// Omit unit1-data.js completely: Units 2-6 must still work and Unit 1 must degrade safely.
 vm.runInContext(read('review-data.js'),partialCtx);
-assert.equal(partialCtx.WordQuestShell.navigation().kind,'choose');
-assert.equal(partialCtx.WordQuestReviewData.candidates(mockStorage(legacyStore)).length,0);
+assert.deepEqual(Array.from(partialCtx.WordQuestReviewData.unavailableUnits()),[1]);
 assert.equal(partialCtx.WordQuestReviewData.mission('u1:m0'),null);
-assert.equal(partialCtx.WordQuestReviewData.mission('u3:m0'),null);
-console.log('Shared unit registry & Unit 1 normalization tests passed (109 missions, 265 glossary entries, legacy/schema-2, missing data).');
+assert.equal(partialCtx.WordQuestReviewData.mission('u2:m0').word,C.missions[2][0].word);
+const partialCands=partialCtx.WordQuestReviewData.candidates(mockStorage(legacyStore));
+assert.equal(JSON.stringify(Array.from(partialCands,c=>c.id)),JSON.stringify(['u2:m0','u6:m0']));
+assert.equal(partialCtx.WordQuestShell.navigation().kind,'choose');
+
+// review-app.js must warn about unavailable units and not falsely report "Nothing due today"
+const revNode={innerHTML:'',addEventListener:()=>{}};
+partialCtx.document={getElementById:id=>id==='review-root'?revNode:null,title:''};
+partialCtx.navigator={};
+partialCtx.scrollTo=()=>{};
+partialCtx.localStorage=mockStorage(legacyStore);
+partialCtx.WordQuestReviewMemory={
+  read:()=>({ok:true,state:{schema:2,cards:{},session:null,mistakesSession:null}}),
+  startToday:()=>({ok:true}),
+  startMistakes:()=>({ok:true}),
+  turnKey:s=>s.kind+':'+s.cursor
+};
+partialCtx.URLSearchParams=URLSearchParams;
+partialCtx.location={search:''};
+vm.runInContext(read('review-app.js'),partialCtx);
+assert.match(revNode.innerHTML,/Content for Unit 1 could not be loaded/);
+partialCtx.WordQuestReviewMemory.read=()=>({ok:true,state:{schema:2,cards:{},session:{kind:'today',day:'2026-12-29',ids:[],cursor:0,results:[]},mistakesSession:null}});
+partialCtx.location={search:'?mode=today&auto=1'};
+vm.runInContext(read('review-app.js'),partialCtx);
+assert.match(revNode.innerHTML,/Unit content unavailable/);
+assert.doesNotMatch(revNode.innerHTML,/Nothing due today/);
+
+// Omit both content scripts in quest.js: renders controlled alert without throwing or mutating saves.
+const brokenUnitNode={innerHTML:'',addEventListener:()=>{}};
+const brokenCtx={
+  document:{body:{dataset:{unit:'2'}},title:'',getElementById:id=>id==='root'?brokenUnitNode:null},
+  localStorage:{getItem:()=>null,setItem:()=>assert.fail('missing content must not write')}
+};
+brokenCtx.window=brokenCtx;
+vm.createContext(brokenCtx);
+vm.runInContext(read('site-shell.js'),brokenCtx);
+vm.runInContext(read('quest.js'),brokenCtx);
+assert.match(brokenUnitNode.innerHTML,/Unit content unavailable/);
+console.log('Shared unit registry & Unit 1 normalization tests passed (109 missions, 265 glossary entries, legacy/schema-2, missing globals).');

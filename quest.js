@@ -4,11 +4,21 @@ const shell=window.WordQuestShell;
 const unit=Number(document.body.dataset.unit);
 const first=unit===1;
 const special=first?window.WordQuestUnit1:null;
-if(first&&!special)throw Error('Unit 1 content failed to load');
 const info=shell.unitMeta(unit,DATA);
 const puzzles=shell.unitMissions(unit,{unit1:special,content:DATA});
 const glossary=shell.unitGlossary(unit,{unit1:special,content:DATA});
 const KEY=shell.unitKey(unit);
+if(!info||!puzzles.length||!KEY){
+ const root=document.getElementById('root');
+ if(root){
+  root.innerHTML='<main class="container wq-page">'+shell.header({home:true,unit:Number.isInteger(unit)&&unit>0?unit:0})+
+   '<section class="panel pad" role="alert"><h2>Unit content unavailable · 无法加载单元内容</h2>'+
+   '<p>This unit could not be loaded. Your saved progress was not changed. <span lang="zh-CN">本单元内容未能加载，存档未被改动。</span></p>'+
+   '<a class="btn" href="index.html">Return to units <span lang="zh-CN">返回首页</span></a></section>'+
+   shell.footer()+'</main>';
+ }
+ return;
+}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=()=>({current:0,unlocked:0,completed:{},mistakes:{},drafts:{},zh:false,tab:'play'});
 const audioIcon='🔊';

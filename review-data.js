@@ -7,10 +7,13 @@
  else root.WordQuestReviewData=api;
 })(typeof globalThis==='object'?globalThis:this,function(core,content,unit1,shell){
  'use strict';
- if(!core||!content||!unit1||!shell)throw Error('Review data, shell and six units are required');
+ if(!core||!shell)throw Error('Review core and shell are required');
  const units=shell.UNIT_IDS;
  function puzzles(unit){
    return shell.unitMissions(unit,{unit1,content});
+ }
+ function unavailableUnits(){
+   return units.filter(u=>!puzzles(u).length);
  }
  function key(unit){
    return shell.unitKey(unit);
@@ -50,5 +53,5 @@
  function missed(candidatesList){
    return candidatesList.filter(c=>c.misses>0).sort((a,b)=>b.misses-a.misses||a.id.localeCompare(b.id));
  }
- return Object.freeze({key,candidates,mission,missed});
+ return Object.freeze({key,candidates,mission,missed,unavailableUnits});
 });
