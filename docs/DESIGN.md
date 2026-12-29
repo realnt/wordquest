@@ -8,7 +8,7 @@ This entry describes the v1.6 implementation. The [Master Blueprint](Master_Blue
 | --- | --- |
 | `index.html`, `site-shell.js`, `site-version.js` | Home and six unit links, shared navigation and version badge. The badge indicates a version, not a unique commit. |
 | `unit1.html` … `unit6.html`, `quest.js` | A shared engine selects the unit from `body[data-unit]`. It renders mission play, map, vocabulary, result and temporary practice views. |
-| `unit1-data.js`, `content.js` | Unit 1 retains its chaptered legacy record and separate translation/origin tables. Units 2–6 provide normalized mission objects, unit metadata and glossaries. Keep content out of the engine. |
+| `content.js` | Single normalized dataset (`WORDQUEST_CONTENT`) for Units 1–6: unit metadata (including Unit 1 chapters), mission objects and glossaries, read through `WordQuestShell`. Keep content out of the engine. |
 | `review.html`, `review-app.js`, `review-nav.js` | Review UI, Today count and route. `review.html?mode=today&auto=1` opens Today; `mode=mistakes&auto=1` opens the separate mistakes queue. |
 | `review-data.js`, `review-core.js` | Read-only adapter for completed missions; deterministic selection, attempt grading and queue transitions. No progress writes here. |
 | `review-memory.js`, `review-scheduler.js`, `vendor/ts-fsrs-5.4.2.umd.js` | Versioned review persistence and FSRS date hydration; exact vendored scheduler is compared with the pinned package in CI. The scheduler does not need a network connection; that does not guarantee offline site loading. |

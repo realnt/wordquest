@@ -16,7 +16,7 @@ jobs:
         run: |
           python3 tests/check_site.py
           node --check quest.js
-          node --check unit1-data.js
+          node --check content.js
           node --check site-shell.js
           node tests/test_layout.js
           node tests/test_engine.js

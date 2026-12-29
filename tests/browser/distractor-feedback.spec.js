@@ -114,7 +114,7 @@ for(const [index,title,wrongOptions] of authoredBatch){
  test('Both authored diagnoses match their selected choices: '+title,async({page})=>{
    await seedMission(page,index,true);
    await expect(name(page)).toHaveText(title);
-   const expected=await page.evaluate(i=>window.WordQuestUnit1.missions[i].distractorFeedback,index);
+   const expected=await page.evaluate(i=>window.WORDQUEST_CONTENT.missions[1][i].distractorFeedback,index);
    for(const [i,word] of wrongOptions.entries()){
      const option=choose(page,word);
      await keys(page,option,i===0?'Enter':'Space');
@@ -135,7 +135,7 @@ for(const [index,title,wrongOptions] of authoredBatch){
 for(const [index,title,wrong,correct] of [[7,'Robot Test',['copy it','replace it'],'improve it'],[8,'Club Weekend',['hiking','cycling'],'camping']]){
  test('Context revision preserves correct answer and completion state: '+title,async({page})=>{
    await seedMission(page,index,false);
-   const expected=await page.evaluate(i=>window.WordQuestUnit1.missions[i].distractorFeedback,index);
+   const expected=await page.evaluate(i=>window.WORDQUEST_CONTENT.missions[1][i].distractorFeedback,index);
    for(const [offset,word] of wrong.entries()){
      const option=choose(page,word);
      await keys(page,option);

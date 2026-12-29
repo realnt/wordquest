@@ -3,10 +3,9 @@ const DATA=window.WORDQUEST_CONTENT;
 const shell=window.WordQuestShell;
 const unit=Number(document.body.dataset.unit);
 const first=unit===1;
-const special=first?window.WordQuestUnit1:null;
 const info=shell.unitMeta(unit,DATA);
-const puzzles=shell.unitMissions(unit,{unit1:special,content:DATA});
-const glossary=shell.unitGlossary(unit,{unit1:special,content:DATA});
+const puzzles=shell.unitMissions(unit,{content:DATA});
+const glossary=shell.unitGlossary(unit,{content:DATA});
 const KEY=shell.unitKey(unit);
 if(!info||!puzzles.length||!KEY){
  const root=document.getElementById('root');
@@ -269,7 +268,7 @@ function wordText(en,zh,id){
 }
 function header(){return window.WordQuestShell.header({unit,active:state.tab,chinese:first&&state.zh})}
 function hero(){return `<section class="hero"><div class="mobile-summary"><div class="mobile-summary-head"><div class="mobile-summary-text"><div class="mobile-summary-kicker">GRADE 7 · UNIT ${unit}</div><div class="mobile-summary-title">${esc(info.title)}</div></div><span class="mobile-summary-xp">Unit ${unit}</span></div><div class="mobile-summary-progress"><div class="mobile-summary-track" role="progressbar" aria-label="Completed missions" aria-valuemin="0" aria-valuemax="${puzzles.length}" aria-valuenow="${completeCount()}"><div class="mobile-summary-fill" style="width:${progress()}%"></div></div><span class="mobile-summary-count">${completeCount()} / ${puzzles.length}</span></div></div><div class="kicker">Shanghai Five-Four System · Grade 7 · Unit ${unit}</div><h1>${esc(info.title)}</h1><div class="subtitle">${esc(info.tagline)}</div><p>${esc(info.focus)}</p>${state.zh?`<p style="font-size:12px">${esc(info.focusZh)}</p>`:''}<div class="stats"><div class="stat"><span>Missions</span>${completeCount()} / ${puzzles.length}</div><div class="stat"><span>Progress</span>${progress()}%</div><div class="stat"><span>Word Vault</span>${glossary.length} textbook entries</div></div></section>`}
-function side(){let start=Math.max(0,Math.min(puzzles.length-8,state.current-3));return `<aside class="sidebar"><section class="panel sidepad"><h3>Your progress · 学习进度</h3><div class="progressbar"><div style="width:${progress()}%"></div></div><div class="progress-row">${completeCount()} / ${puzzles.length} missions finished · ${progress()}%</div><div class="divider"></div><div class="list">${puzzles.slice(start,start+8).map((p,j)=>{const n=start+j;return `<button class="mission-link ${state.current===n?'current':''}" ${n>state.unlocked?'disabled':''} data-action="jump" data-n="${n}"><span>${state.completed[n]!==undefined?'✓':n>state.unlocked?'🔒':'▶'}</span><strong>${esc(p.title)}</strong><small>${n+1}</small></button>`}).join('')}</div><p class="sidefoot">You can replay any unlocked mission. Each unit saves progress independently in this browser.</p>${first?`<div class="divider"></div><h3>Inventor's Lab · Chapters</h3><div class="list">${special.chapters.map(ch=>{
+function side(){let start=Math.max(0,Math.min(puzzles.length-8,state.current-3));const chapters=Array.isArray(info.chapters)?info.chapters:[];return `<aside class="sidebar"><section class="panel sidepad"><h3>Your progress · 学习进度</h3><div class="progressbar"><div style="width:${progress()}%"></div></div><div class="progress-row">${completeCount()} / ${puzzles.length} missions finished · ${progress()}%</div><div class="divider"></div><div class="list">${puzzles.slice(start,start+8).map((p,j)=>{const n=start+j;return `<button class="mission-link ${state.current===n?'current':''}" ${n>state.unlocked?'disabled':''} data-action="jump" data-n="${n}"><span>${state.completed[n]!==undefined?'✓':n>state.unlocked?'🔒':'▶'}</span><strong>${esc(p.title)}</strong><small>${n+1}</small></button>`}).join('')}</div><p class="sidefoot">You can replay any unlocked mission. Each unit saves progress independently in this browser.</p>${chapters.length?`<div class="divider"></div><h3>Inventor's Lab · Chapters</h3><div class="list">${chapters.map(ch=>{
  const indexes=puzzles.map((p,i)=>p.chapter===ch.id?i:-1).filter(i=>i>=0);
  const done=indexes.filter(i=>state.completed[i]!==undefined).length;
  const initial=indexes[0];
@@ -320,7 +319,8 @@ function play(){const p=puzzles[state.current],n=state.current;const passed=stat
 function map(){
   const tiles=items=>`<div class="mapgrid" style="margin-top:16px">${items.map(([p,i])=>`<button class="maptile ${state.current===i?'current':''}" data-action="jump" data-n="${i}" ${i>state.unlocked?'disabled':''}><span class="pill">${state.completed[i]!==undefined?'✓ Completed':i>state.unlocked?'🔒 Locked':'▶ Available'} · ${i+1}</span><b>${p.icon&&(!p.iconAfterAnswer||state.completed[i]!==undefined)?p.icon+' ':''}${esc(p.title)}</b><small>${state.completed[i]!==undefined?esc(p.word):'Solve to reveal'}</small></button>`).join('')}</div>`;
   const items=puzzles.map((p,i)=>[p,i]);
-  const groups=first?special.chapters.map(ch=>`<section aria-label="Chapter ${esc(ch.id)}"><h3 class="chapter-heading">${ch.icon} Chapter ${esc(ch.id)} · ${esc(ch.name)}</h3>${tiles(items.filter(([p])=>p.chapter===ch.id))}</section>`).join(''):tiles(items);
+  const chapters=Array.isArray(info.chapters)?info.chapters:[];
+  const groups=chapters.length?chapters.map(ch=>`<section aria-label="Chapter ${esc(ch.id)}"><h3 class="chapter-heading">${ch.icon} Chapter ${esc(ch.id)} · ${esc(ch.name)}</h3>${tiles(items.filter(([p])=>p.chapter===ch.id))}</section>`).join(''):tiles(items);
   return `<section class="panel pad"><div class="row"><h2 style="margin:0">Mission map · 闯关地图</h2><span class="pill">${completeCount()}/${puzzles.length}</span></div><p class="footnote">Solve missions in order. Finished missions can be replayed. / 按顺序通关，已完成的任务可以重玩。</p>${groups}<div class="divider"></div><button class="btn ghost" data-action="restart">Restart this unit / 重置本单元</button></section>`;
 }
 const vaultKey=value=>String(value).normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();

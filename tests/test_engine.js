@@ -26,7 +26,6 @@ function game(unit,saved){
   vm.createContext(context);
   vm.runInContext(read('site-shell.js'),context);
   vm.runInContext(read('content.js'),context);
-  if(unit===1)vm.runInContext(read('unit1-data.js'),context);
   vm.runInContext(read('quest.js'),context);
   const click=(action,extra={})=>{
     const target={dataset:{action,...extra}};
@@ -91,14 +90,12 @@ for(const unit of [1,2]){
  assert.equal(shared.get('wordquest_review_v1'),'{"unchanged":true}');
 }
 
-{
- const g=game(1,{});
- const data=g.context.window.WordQuestUnit1;
- assert.equal(data.missions.length,23,'All original Unit 1 missions are present');
- assert.equal(data.missionTranslations.length,23);
- assert.equal(data.originMeta.length,23);
- assert.equal(data.originExtras.length,23);
- assert.equal(Object.values(data.glossary).flat().length,43,'All Unit 1 textbook words are present');
+ {
+  const g=game(1,{});
+  const data=g.context.window.WORDQUEST_CONTENT;
+  assert.equal(data.missions[1].length,23,'All original Unit 1 missions are present');
+  assert.equal(data.meta[1].chapters.length,5);
+  assert.equal(data.glossaries['1'].length,43,'All Unit 1 textbook words are present');
  for(let n=0;n<23;n++){
    const stored={current:n,maxUnlocked:23,earned:{},misses:{},score:0,view:'play',zh:true};
    const m=game(1,{[KEY1]:JSON.stringify(stored)});
@@ -268,9 +265,9 @@ for(let unit=3;unit<=6;unit++){
  let checked=0,reordered=0;
  for(let unit=1;unit<=6;unit++){
   const base=game(unit,{});
-  const puzzles=unit===1?base.context.window.WordQuestUnit1.missions:base.context.window.WORDQUEST_CONTENT.missions[unit];
+  const puzzles=base.context.window.WORDQUEST_CONTENT.missions[unit];
   for(let i=0;i<puzzles.length;i++){
-   const p=puzzles[i],mode=unit===1?p.type:p.mode;
+   const p=puzzles[i],mode=p.mode;
    if(mode!=='choice')continue;
    const saved=unit===1?{schema:2,current:i,maxUnlocked:i,completed:{},misses:{},view:'play'}:
      {schema:2,current:i,unlocked:i,completed:{},mistakes:{},tab:'play'};

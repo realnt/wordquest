@@ -10,12 +10,6 @@
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const sections=[['play','🎮 Play','游戏'],['map','🗺️ Map','地图'],['vault','📚 Word Vault','词汇库']];
   const UNIT_IDS=Object.freeze([1,2,3,4,5,6]);
-  const UNIT1_META=Object.freeze({
-    title:'Trying New Things',tagline:"The Inventor's Lab",
-    focus:'Explore new clubs. Build words. Fix solar inventions. Discover surprising word histories.',
-    focusZh:'探索新社团、拼装单词、修复太阳能发明、发现词语背后的历史。',
-    theme:'Word building · word histories',source:'2024 Grade 7 Unit 1 word list'
-  });
   function header({home=false,unit=0,active='play',chinese=false}={}){
     const nav=home
       ?'<a class="wq-navbtn navbtn" href="https://www.etymonline.com/" target="_blank" rel="noopener noreferrer">Etymonline ↗</a>'
@@ -50,64 +44,30 @@
   function unitMeta(unit,content=root?.WORDQUEST_CONTENT){
     const n=Number(unit);
     if(!UNIT_IDS.includes(n))return null;
-    return n===1?UNIT1_META:(content?.meta?.[n]||null);
+    return content?.meta?.[n]||null;
   }
-  function normalizeUnit1Mission(m,i,unit1){
-    if(!m||typeof m!=='object')return null;
-    const z=unit1.missionTranslations?.[i]||{};
-    const kind=unit1.originMeta?.[i]||{};
-    const history=unit1.originExtras?.[i]||{};
-    return {
-      word:m.word,title:m.title,titleZh:z.titleZh,
-      scene:m.scene,sceneZh:z.sceneZh,
-      question:m.question,questionZh:z.questionZh,
-      options:m.options||[],answer:m.type==='choice'?m.answer:null,
-      distractorFeedback:m.distractorFeedback,
-      mode:m.type==='build'?'build':'choice',parts:m.tokens||[],
-      answerParts:m.type==='build'?m.answer:null,
-      hints:m.hint,hintsZh:z.hintsZh,
-      explain:m.explain,explainZh:z.explainZh,
-      connection:m.origin,connectionZh:z.originZh,
-      tag:kind.kind,
-      history:history.en,historyZh:history.zh,
-      formation:z.formation,formationZh:z.formationZh,
-      grammar:z.grammar,grammarZh:z.grammarZh,
-      url:m.url,chapter:m.ch,icon:m.icon,iconAfterAnswer:m.iconAfterAnswer
-    };
-  }
-  function unitMission(unit,index,{unit1=root?.WordQuestUnit1,content=root?.WORDQUEST_CONTENT}={}){
+  function unitMission(unit,index,{content=root?.WORDQUEST_CONTENT}={}){
     const n=Number(unit);
     if(!UNIT_IDS.includes(n)||!Number.isInteger(index)||index<0)return null;
-    if(n===1){
-      return Array.isArray(unit1?.missions)&&unit1.missions[index]
-        ?normalizeUnit1Mission(unit1.missions[index],index,unit1)
-        :null;
-    }
     const list=content?.missions?.[n];
     return Array.isArray(list)&&list[index]?list[index]:null;
   }
-  function unitMissions(unit,{unit1=root?.WordQuestUnit1,content=root?.WORDQUEST_CONTENT}={}){
+  function unitMissions(unit,{content=root?.WORDQUEST_CONTENT}={}){
     const n=Number(unit);
     if(!UNIT_IDS.includes(n))return [];
-    if(n===1){
-      return Array.isArray(unit1?.missions)
-        ?unit1.missions.map((m,i)=>normalizeUnit1Mission(m,i,unit1))
-        :[];
-    }
     const list=content?.missions?.[n];
     return Array.isArray(list)?list:[];
   }
-  function unitGlossary(unit,{unit1=root?.WordQuestUnit1,content=root?.WORDQUEST_CONTENT}={}){
+  function unitGlossary(unit,{content=root?.WORDQUEST_CONTENT}={}){
     const n=Number(unit);
     if(!UNIT_IDS.includes(n))return [];
-    if(n===1)return unit1?.glossary?Object.values(unit1.glossary).flat():[];
     const list=content?.glossaries?.[String(n)];
     return Array.isArray(list)?list:[];
   }
-  function unitCount(unit,{unit1=root?.WordQuestUnit1,content=root?.WORDQUEST_CONTENT}={}){
+  function unitCount(unit,{content=root?.WORDQUEST_CONTENT}={}){
     const n=Number(unit);
     if(!UNIT_IDS.includes(n))return 0;
-    const list=n===1?unit1?.missions:content?.missions?.[n];
+    const list=content?.missions?.[n];
     return Array.isArray(list)?list.length:0;
   }
   const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
