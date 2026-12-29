@@ -31,7 +31,7 @@
    const match=/^u([1-6]):m(0|[1-9]\d*)$/.exec(String(id));
    if(!match)return null;
    const unit=Number(match[1]),index=Number(match[2]);
-   const m=puzzles(unit)[index];
+   const m=shell.unitMission(unit,index,{unit1,content});
    if(!m)return null;
    return {
      id,unit,index,
