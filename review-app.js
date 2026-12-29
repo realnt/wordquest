@@ -109,9 +109,17 @@
    }
    return '';
  }
+ function unavailableNotice(){
+   const missing=data.unavailableUnits?.()||[];
+   if(!missing.length)return '';
+   return `<div class="warn" role="status">Content for Unit `+esc(missing.join(', '))+` could not be loaded. `+
+     `Review for those units is paused and saved progress is untouched. `+
+     `<span lang="zh-CN">第 `+esc(missing.join('、'))+` 单元内容未能加载，相关复习已暂停，存档未被改动。</span></div>`;
+ }
  function overview(s){
    const stats=summaryStats(s);
    return `<section class="panel pad review-landing"><h2>Keep your discoveries alive</h2>`+
+     unavailableNotice()+
      `<p class="footnote">Your mission progress and review schedule are separate. Each review opens the question again.</p>`+
      `<div class="review-statgrid">`+
      `<div><strong>`+stats.today+`</strong><span>Today's words</span></div>`+
@@ -131,12 +139,17 @@
  }
  function finished(s){
    const completed=s.results.length;
+   const missing=data.unavailableUnits?.()||[];
    const [title,titleZh,detail,detailZh]=completed
      ?['🏆 Review finished','复习已完成',completed+(completed===1?' activity completed.':' activities completed.'),
        '已完成 '+completed+' 项练习。']
      :mode==='today'
-       ?['Nothing due today','今天没有待复习的词','You can keep playing missions and return later.',
-         '你可以继续闯关，之后再回来复习。']
+       ?(missing.length
+         ?['Unit content unavailable','部分单元内容未能加载',
+           'Cannot check due words for Unit '+missing.join(', ')+'. Your saved data was not overwritten.',
+           '无法核对第 '+missing.join('、')+' 单元的到期词汇，存档未被改动。']
+         :['Nothing due today','今天没有待复习的词','You can keep playing missions and return later.',
+           '你可以继续闯关，之后再回来复习。'])
        :['No mistakes to review','暂无可复习的错题','Completed missions with mistakes appear here.',
          '答错过的已完成关卡会出现在这里。'];
    return `<section class="panel pad review-finish"><h2>`+title+
