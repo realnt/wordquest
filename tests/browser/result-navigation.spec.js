@@ -24,7 +24,7 @@ async function openMission(page,current,zh,completed=false){
 }
 
 async function correctIndex(page,index){
- return page.evaluate(i=>window.WordQuestUnit1.missions[i].answer,index);
+ return page.evaluate(i=>window.WORDQUEST_CONTENT.missions[1][i].answer,index);
 }
 
 async function expectCollapsedResult(page){

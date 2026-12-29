@@ -2,15 +2,15 @@
 (function(root,factory){
  'use strict';
  const shell=root.WordQuestShell||(typeof require==='function'?require('./site-shell.js'):null);
- const api=factory(root.WordQuestReviewCore,root.WORDQUEST_CONTENT,root.WordQuestUnit1,shell);
+ const api=factory(root.WordQuestReviewCore,root.WORDQUEST_CONTENT,shell);
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.WordQuestReviewData=api;
-})(typeof globalThis==='object'?globalThis:this,function(core,content,unit1,shell){
+})(typeof globalThis==='object'?globalThis:this,function(core,content,shell){
  'use strict';
  if(!core||!shell)throw Error('Review core and shell are required');
  const units=shell.UNIT_IDS;
  function puzzles(unit){
-   return shell.unitMissions(unit,{unit1,content});
+   return shell.unitMissions(unit,{content});
  }
  function unavailableUnits(){
    return units.filter(u=>!puzzles(u).length);
@@ -34,7 +34,7 @@
    const match=/^u([1-6]):m(0|[1-9]\d*)$/.exec(String(id));
    if(!match)return null;
    const unit=Number(match[1]),index=Number(match[2]);
-   const m=shell.unitMission(unit,index,{unit1,content});
+   const m=shell.unitMission(unit,index,{content});
    if(!m)return null;
    return {
      id,unit,index,
