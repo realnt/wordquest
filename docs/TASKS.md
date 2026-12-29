@@ -4,7 +4,7 @@ GitHub is the source of truth for issue scope and work status. This list breaks 
 
 ## 1. Stabilize v1.6 player paths
 
-- [ ] [#27](https://github.com/realnt/wordquest/issues/27): Confirm empty word checks show useful feedback without changing attempts, focus or saved state. [PR #32](https://github.com/realnt/wordquest/pull/32) proposes this slice; verify the current PR/merge state before continuing.
+- [x] [#27](https://github.com/realnt/wordquest/issues/27): Confirm empty word checks show useful feedback without changing attempts, focus or saved state. Merged in [PR #32](https://github.com/realnt/wordquest/pull/32) (`a64eefc`, 17 Dec 2026; physical-device check remains open under #27).
 - [ ] [#27](https://github.com/realnt/wordquest/issues/27): Agree the reset scope; test cancel and confirm using disposable saves. Check unaffected units, review records and voice settings separately.
 - [ ] [#27](https://github.com/realnt/wordquest/issues/27): Make Chinese help consistent across units, review and affected controls; verify on/off and reload without exposing answers.
 - [ ] [#27](https://github.com/realnt/wordquest/issues/27): Preserve or highlight wrong word-part selections (XP requirements superseded by [#59](https://github.com/realnt/wordquest/issues/59)).
@@ -17,7 +17,7 @@ GitHub is the source of truth for issue scope and work status. This list breaks 
 
 - [ ] [#17](https://github.com/realnt/wordquest/issues/17): Start from legacy and new saves; finish Today, resume after reload, and replay without duplicate ratings or altering learning state.
 - [ ] [#17](https://github.com/realnt/wordquest/issues/17): Record a real next-day recall check separately from fake-clock automation. Verify no-hint recall and the remembered threshold; do not treat CI as learner evidence.
-- [ ] [#14](https://github.com/realnt/wordquest/issues/14): Diagnose Cloudflare PR preview checks separately from GitHub Pages. Record host, commit, result and missing evidence.
+- [x] [#14](https://github.com/realnt/wordquest/issues/14): Diagnose Cloudflare PR preview checks separately from GitHub Pages. Closed 17 Dec 2026; keep verifying Cloudflare Workers and GitHub Pages independently per release.
 
 ## 3. After retention acceptance
 
