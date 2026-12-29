@@ -1,36 +1,14 @@
 (function(){'use strict';
 const DATA=window.WORDQUEST_CONTENT;
+const shell=window.WordQuestShell;
 const unit=Number(document.body.dataset.unit);
 const first=unit===1;
 const special=first?window.WordQuestUnit1:null;
 if(first&&!special)throw Error('Unit 1 content failed to load');
-const info=first?{
-  title:'Trying New Things',tagline:"The Inventor's Lab",
-  focus:'Explore new clubs. Build words. Fix solar inventions. Discover surprising word histories.',
-  focusZh:'探索新社团、拼装单词、修复太阳能发明、发现词语背后的历史。',
-  theme:'Word building · word histories',source:'2024 Grade 7 Unit 1 word list'
-}:DATA.meta[unit];
-const puzzles=first?special.missions.map((m,i)=>{
-  const translation=special.missionTranslations[i];
-  return {
-    word:m.word,title:m.title,titleZh:translation.titleZh,
-    scene:m.scene,sceneZh:translation.sceneZh,
-    question:m.question,questionZh:translation.questionZh,
-    options:m.options,answer:m.type==='choice'?m.answer:undefined,
-    distractorFeedback:m.distractorFeedback,
-    mode:m.type==='build'?'build':'choice',parts:m.tokens,answerParts:m.type==='build'?m.answer:null,
-    hints:m.hint,hintsZh:translation.hintsZh,
-    explain:m.explain,explainZh:translation.explainZh,
-    connection:m.origin,connectionZh:translation.originZh,
-    tag:special.originMeta[i].kind,
-    history:special.originExtras[i].en,historyZh:special.originExtras[i].zh,
-    formation:translation.formation,formationZh:translation.formationZh,
-    grammar:translation.grammar,grammarZh:translation.grammarZh,
-    url:m.url,chapter:m.ch,icon:m.icon,iconAfterAnswer:m.iconAfterAnswer
-  };
-}):DATA.missions[unit];
-const glossary=first?Object.values(special.glossary).flat():DATA.glossaries[String(unit)];
-const KEY=first?'wordquest_g7u1_v1':'wordquest_g7u'+unit+'_semester_v1';
+const info=shell.unitMeta(unit,DATA);
+const puzzles=shell.unitMissions(unit,{unit1:special,content:DATA});
+const glossary=shell.unitGlossary(unit,{unit1:special,content:DATA});
+const KEY=shell.unitKey(unit);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=()=>({current:0,unlocked:0,completed:{},mistakes:{},drafts:{},zh:false,tab:'play'});
 const audioIcon='🔊';

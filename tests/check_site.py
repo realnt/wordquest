@@ -8,7 +8,7 @@ for i in range(1,7):
 for p in ["quest.js"]:
  data=(root/p).read_text(encoding="utf8")
  assert 'speak-word' in data and 'speak-sentence' in data,f"Missing controls: {p}"
-assert "semester_v1" in (root/"quest.js").read_text()
+assert "semester_v1" in (root/"site-shell.js").read_text()
 assert "wordquest_speech_accent_v1" in (root/"speech.js").read_text(encoding="utf8")
 assert "speech-accent-control" in (root/"speech.css").read_text(encoding="utf8")
 assert "wordquest_speech_speed_v1" in (root/"speech.js").read_text(encoding="utf8")
@@ -32,9 +32,10 @@ for i in range(1,7):
 if (root/"unit1.html").read_text(encoding="utf8").count('unit1-data.js')!=1:
  raise AssertionError("Unit 1 textbook data missing")
 assert 'site-shell.js' in (root/"index.html").read_text(encoding="utf8")
-assert 'wordquest_g7u1_v1' in (root/"quest.js").read_text(encoding="utf8")
+assert 'wordquest_g7u1_v1' in (root/"site-shell.js").read_text(encoding="utf8")
+assert 'wordquest_g7u' in (root/"site-shell.js").read_text(encoding="utf8")
+assert 'shell.unitKey(' in (root/"quest.js").read_text(encoding="utf8")
 assert 'const missions=[' in (root/"unit1-data.js").read_text(encoding="utf8")
-assert 'wordquest_g7u' in (root/"quest.js").read_text(encoding="utf8")
 for name in ["playwright.config.js", "tests/browser/wordquest.spec.js", "tests/check_content.js"]:
  assert (root/name).is_file(),f"Missing regression test: {name}"
 assert "practice:true" in (root/"quest.js").read_text(encoding="utf8")

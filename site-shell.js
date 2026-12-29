@@ -1,9 +1,21 @@
-/* Shared header/footer template for homepage and all six units.
+/* Shared header/footer template and read-only unit registry for homepage, units and review.
    Game engines retain their own state and event handlers. */
-(function(){
+(function(root,factory){
+  'use strict';
+  const api=factory(root);
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  if(root&&typeof root==='object')root.WordQuestShell=api;
+})(typeof window==='object'?window:(typeof globalThis==='object'?globalThis:this),function(root){
   'use strict';
   const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const sections=[['play','🎮 Play','游戏'],['map','🗺️ Map','地图'],['vault','📚 Word Vault','词汇库']];
+  const UNIT_IDS=Object.freeze([1,2,3,4,5,6]);
+  const UNIT1_META=Object.freeze({
+    title:'Trying New Things',tagline:"The Inventor's Lab",
+    focus:'Explore new clubs. Build words. Fix solar inventions. Discover surprising word histories.',
+    focusZh:'探索新社团、拼装单词、修复太阳能发明、发现词语背后的历史。',
+    theme:'Word building · word histories',source:'2024 Grade 7 Unit 1 word list'
+  });
   function header({home=false,unit=0,active='play',chinese=false}={}){
     const nav=home
       ?'<a class="wq-navbtn navbtn" href="https://www.etymonline.com/" target="_blank" rel="noopener noreferrer">Etymonline ↗</a>'
@@ -29,9 +41,58 @@
       '<span class="wq-footer-extra"> Learning content is original. Progress stays in this browser.</span>'+
       '</footer>';
   }
-  // Read-only navigation contract shared by Home, unit entries and Today.
-  const unitKey=unit=>unit===1?'wordquest_g7u1_v1':'wordquest_g7u'+unit+'_semester_v1';
-  const unitCount=unit=>(unit===1?window.WordQuestUnit1?.missions:window.WORDQUEST_CONTENT?.missions?.[unit])?.length||0;
+  // Read-only unit registry & navigation contract shared by Home, unit entries, engine and review.
+  function unitKey(unit){
+    const n=Number(unit);
+    if(!Number.isInteger(n)||n<1)return '';
+    return n===1?'wordquest_g7u1_v1':'wordquest_g7u'+n+'_semester_v1';
+  }
+  function unitMeta(unit,content=root?.WORDQUEST_CONTENT){
+    const n=Number(unit);
+    if(!UNIT_IDS.includes(n))return null;
+    return n===1?UNIT1_META:(content?.meta?.[n]||null);
+  }
+  function normalizeUnit1Mission(m,i,unit1){
+    const z=unit1.missionTranslations?.[i]||{};
+    const kind=unit1.originMeta?.[i]||{};
+    const history=unit1.originExtras?.[i]||{};
+    return {
+      word:m.word,title:m.title,titleZh:z.titleZh,
+      scene:m.scene,sceneZh:z.sceneZh,
+      question:m.question,questionZh:z.questionZh,
+      options:m.options||[],answer:m.type==='choice'?m.answer:null,
+      distractorFeedback:m.distractorFeedback,
+      mode:m.type==='build'?'build':'choice',parts:m.tokens||[],
+      answerParts:m.type==='build'?m.answer:null,
+      hints:m.hint,hintsZh:z.hintsZh,
+      explain:m.explain,explainZh:z.explainZh,
+      connection:m.origin,connectionZh:z.originZh,
+      tag:kind.kind,
+      history:history.en,historyZh:history.zh,
+      formation:z.formation,formationZh:z.formationZh,
+      grammar:z.grammar,grammarZh:z.grammarZh,
+      url:m.url,chapter:m.ch,icon:m.icon,iconAfterAnswer:m.iconAfterAnswer
+    };
+  }
+  function unitMissions(unit,{unit1=root?.WordQuestUnit1,content=root?.WORDQUEST_CONTENT}={}){
+    const n=Number(unit);
+    if(!UNIT_IDS.includes(n))return [];
+    if(n===1){
+      return Array.isArray(unit1?.missions)
+        ?unit1.missions.map((m,i)=>normalizeUnit1Mission(m,i,unit1))
+        :[];
+    }
+    const list=content?.missions?.[n];
+    return Array.isArray(list)?list:[];
+  }
+  function unitGlossary(unit,{unit1=root?.WordQuestUnit1,content=root?.WORDQUEST_CONTENT}={}){
+    const n=Number(unit);
+    if(!UNIT_IDS.includes(n))return [];
+    if(n===1)return unit1?.glossary?Object.values(unit1.glossary).flat():[];
+    const list=content?.glossaries?.[String(n)];
+    return Array.isArray(list)?list:[];
+  }
+  const unitCount=unit=>unitMissions(unit).length;
   const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
   const validOutcome=v=>v==='solved'||v==='revealed'||v==='unknown';
   const validDone=v=>validOutcome(v)||(typeof v==='number'&&Number.isFinite(v)&&v>=0);
@@ -73,10 +134,10 @@
     return unavailable;
   }
   function navigation(){
-    const units=Array.from({length:6},(_,i)=>{
-      const unit=i+1,count=unitCount(unit);
+    const units=UNIT_IDS.map(unit=>{
+      const count=unitCount(unit);
       let raw;
-      try{raw=window.localStorage.getItem(unitKey(unit))}catch(_){}
+      try{raw=root.localStorage.getItem(unitKey(unit))}catch(_){}
       return unitNavigation(raw,unit,count);
     });
     if(units.some(u=>u.kind==='unavailable'))return {kind:'choose',units};
@@ -84,5 +145,8 @@
     return next?{kind:'mission',next,continuing:units.some(u=>u.started),units}:{kind:'review',units};
   }
   const entryHref=target=>'unit'+target.unit+'.html?entry='+(target.kind==='complete'?'map':'next');
-  window.WordQuestShell=Object.freeze({header,footer,unitNavigation,navigation,entryHref});
-})();
+  return Object.freeze({
+    UNIT_IDS,header,footer,unitKey,unitMeta,unitMissions,unitGlossary,
+    unitNavigation,navigation,entryHref
+  });
+});
