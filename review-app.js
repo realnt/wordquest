@@ -30,6 +30,10 @@
      previous:s.session});
  }
  function summaryStats(s){
+   if(!data.contentReady()){
+     const remembered=Object.values(s.cards).filter(card=>card&&card.remembered).length;
+     return {remembered,today:'—',mistakes:'—'};
+   }
    const eligible=new Set(all.map(c=>c.id));
    const remembered=Object.entries(s.cards).filter(([id,card])=>
      eligible.has(id)&&card&&card.remembered).length;
@@ -86,9 +90,12 @@
  }
  function start(which){
    mode=which;error='';rt=attempt();currentId=null;
+   if(!data.contentReady()){
+     stage='unavailable';draw();return;
+   }
    const r=mode==='today'
-     ?memory.startToday(localStorage,all,new Date())
-     :memory.startMistakes(localStorage,all,new Date());
+     ?memory.startToday(localStorage,all,new Date(),{contentReady:true})
+     :memory.startMistakes(localStorage,all,new Date(),{contentReady:true});
    if(!r.ok){error='Review progress cannot be saved ('+r.reason+
      '). Your existing mission progress is safe.';stage='overview';}
    else stage='session';
@@ -112,12 +119,22 @@
  function unavailableNotice(){
    const missing=data.unavailableUnits?.()||[];
    if(!missing.length)return '';
-   return `<div class="warn" role="status">Content for Unit `+esc(missing.join(', '))+` could not be loaded. `+
-     `Review for those units is paused and saved progress is untouched. `+
-     `<span lang="zh-CN">第 `+esc(missing.join('、'))+` 单元内容未能加载，相关复习已暂停，存档未被改动。</span></div>`;
+   return `<div class="warn" role="alert">Content for Unit `+esc(missing.join(', '))+` could not be loaded. `+
+     `Review is paused and your saved progress & FSRS data are untouched. `+
+     `<span lang="zh-CN">第 `+esc(missing.join('、'))+` 单元内容未能加载，复习已暂停，存档与复习记录未被改动。</span> `+
+     `<button type="button" class="btn ghost small" data-action="reload">Retry · 重试</button></div>`;
+ }
+ function unavailablePanel(){
+   const missing=data.unavailableUnits?.()||[];
+   return `<section class="panel pad" role="alert"><h2>Unit content unavailable · 教材内容未能加载</h2>`+
+     `<p>Textbook content for Unit `+esc(missing.join(', '))+` could not be loaded. No empty Today queue was saved, and your existing progress and FSRS records are safe.</p>`+
+     `<p lang="zh-CN">第 `+esc(missing.join('、'))+` 单元教材内容未能加载。本次未保存空复习队列，原有进度与复习记录安全。</p>`+
+     `<div class="actions"><button type="button" class="btn" data-action="reload">Retry · 重新加载</button>`+
+     `<button type="button" class="btn ghost" data-action="exit">Review overview</button>`+
+     `<a class="btn ghost" href="index.html">All units · 返回首页</a></div></section>`;
  }
  function overview(s){
-   const stats=summaryStats(s);
+   const stats=summaryStats(s),ready=data.contentReady();
    return `<section class="panel pad review-landing"><h2>Keep your discoveries alive</h2>`+
      unavailableNotice()+
      `<p class="footnote">Your mission progress and review schedule are separate. Each review opens the question again.</p>`+
@@ -127,12 +144,12 @@
      `<div><strong>`+stats.mistakes+`</strong><span>Mistakes · 错题</span></div></div>`+
      `<div class="review-start-grid"><div class="review-start-card"><h3>📅 Today's practice</h3>`+
      `<p>Up to five due words each local day. Unfinished words come first.</p>`+
-     `<button class="btn" data-action="begin-today">`+
-     (stats.today?'Start / Resume · '+stats.today:'View today’s practice')+
+     `<button class="btn" data-action="begin-today" `+(ready?'':'disabled')+`>`+
+     (ready?(stats.today?'Start / Resume · '+stats.today:'View today’s practice'):'Content unavailable')+
      `</button></div>`+
      `<div class="review-start-card"><h3>↺ Review my mistakes</h3>`+
      `<p>Retry completed missions that once had wrong answers. Your mission history stays safe.</p>`+
-     `<button class="btn alt" data-action="begin-mistakes">Review mistakes · `+
+     `<button class="btn alt" data-action="begin-mistakes" `+(ready?'':'disabled')+`>Review mistakes · `+
      stats.mistakes+`</button></div></div>`+missionReturn(true)+
      `<p class="sidefoot">Remembered means you recalled a word on a later day without a hint and FSRS estimates ≥ 7-day stability. It can change after mistakes.</p>`+
      `</section>`;
@@ -268,8 +285,9 @@
      `<section class="panel pad"><h2>Review storage unavailable</h2><p>`+
      esc(loaded.reason)+`. We will not overwrite it. Existing mission progress is safe.</p>`+
      `<a href="index.html">Return to units</a></section>`:
-     stage==='overview'?overview(loaded.state):
-       stage==='solved'?solved():current(session(loaded.state));
+     stage==='unavailable'?unavailablePanel():
+       stage==='overview'?overview(loaded.state):
+         stage==='solved'?solved():current(session(loaded.state));
    node.innerHTML=`<main class="container wq-page review-page">`+
      shell.header({home:true})+
      `<section class="review-banner"><span class="eyebrow">WORD QUEST · REVIEW LAB</span>`+
@@ -324,6 +342,7 @@
  }
  function handle(b){
    const action=b.dataset.action,idx=Number(b.dataset.n);
+   if(action==='reload'){window.location?.reload?.();return;}
    if(action==='leave-stale'&&pending){
      const shared=state(),s=shared.ok&&session(shared.state);
      if(shared.ok&&(!allowedSession(s)||turnKey(s)!==rt.turn)){

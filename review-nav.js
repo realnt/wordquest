@@ -20,13 +20,14 @@
  function render(){
    const fields=document.querySelectorAll('[data-review-count]');
    if(!fields.length)return;
+   const unavailable=Boolean(data.unavailableUnits?.().length);
    let n;
-   try{n=count();}catch(_){return;}
+   try{n=unavailable?'—':count();}catch(_){return;}
    for(const el of fields){
      const str=String(n);
      if(el.textContent!==str)el.textContent=str;
      const a=el.closest('a');
-     if(a)a.setAttribute('aria-label',"Today's practice: "+n+" words due");
+     if(a)a.setAttribute('aria-label',unavailable?"Today's practice: content unavailable":"Today's practice: "+n+" words due");
    }
  }
  function setup(){

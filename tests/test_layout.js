@@ -61,7 +61,13 @@ assert.match(engine,/shell\.unitKey\(/,'Engine uses shared unitKey');
 assert.match(read('site-version.js'),/const VERSION='1\.6\.0'/);
 console.log('Shared layout tests passed (home + 6 units + actions + styles + progress keys).');
 const reads=new Map();
-context.window.WORDQUEST_CONTENT={missions:{1:Array(4),2:Array(4),3:Array(4),4:Array(4),5:Array(4),6:Array(4)}};
+const stubMeta={title:'Unit',tagline:'Tag',focus:'Focus'};
+const stubMissions=Array.from({length:4},(_,i)=>({word:'w'+i,title:'T'+i,mode:'choice'}));
+context.window.WORDQUEST_CONTENT={
+  meta:{1:stubMeta,2:stubMeta,3:stubMeta,4:stubMeta,5:stubMeta,6:stubMeta},
+  glossaries:{1:[['w','词']],2:[['w','词']],3:[['w','词']],4:[['w','词']],5:[['w','词']],6:[['w','词']]},
+  missions:{1:stubMissions,2:stubMissions,3:stubMissions,4:stubMissions,5:stubMissions,6:stubMissions}
+};
 context.window.localStorage={getItem:key=>reads.get(key)??null,setItem:()=>assert.fail('route selection wrote a save')};
 assert.equal(shell.navigation().next.unit,1);
 assert.equal(shell.navigation().next.index,0);
@@ -157,16 +163,68 @@ const today=realCtx.window.WordQuestReviewCore.makeDailySession({
 assert.equal(today.ids.length,4);
 assert.equal(today.ids[0],'u6:m0');
 
-// Missing unit content degrades safely without throwing
+// Missing or corrupted unit content degrades safely without throwing
+assert.equal(realShell.contentStatus(C).ok,true);
+assert.equal(realShell.contentStatus(null).ok,false);
+assert.equal(realShell.contentStatus({meta:C.meta,glossaries:C.glossaries,missions:{}}).ok,false);
+assert.equal(realShell.contentStatus({
+  meta:{...C.meta,1:{...C.meta[1],title:''}},glossaries:C.glossaries,missions:C.missions
+}).ok,false);
 assert.equal(realShell.unitMeta(1,{meta:{}}),null);
 assert.equal(realShell.unitMissions(1,{content:{missions:{}}}).length,0);
 assert.equal(realShell.unitMission(1,0,{content:{missions:{}}}),null);
 assert.equal(realShell.unitGlossary(1,{content:{glossaries:{}}}).length,0);
+
+// index.html inline script must not throw TypeError when content.js is missing or corrupted
+const homeHtml=read('index.html');
+const homeScript=homeHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+const homeEls=new Map();
+const makeEl=id=>({id,innerHTML:'',textContent:'',hidden:false,href:'',style:{},
+  attributes:{},listeners:{},
+  querySelector:()=>makeEl(id+'-child'),
+  appendChild:()=>{},
+  setAttribute:(k,v)=>{},removeAttribute:()=>{},
+  addEventListener:(t,cb)=>{}
+});
+for(const id of ['wq-home-header','wq-home-footer','cards','home-entry-link','home-entry-en','home-entry-zh','home-entry-target','home-entry-warning','count','home-progress','home-progress-fill','home-progress-count']){
+  homeEls.set(id,makeEl(id));
+}
+const brokenHomeCtx={
+  document:{getElementById:id=>homeEls.get(id)||makeEl(id)},
+  localStorage:{getItem:()=>null,setItem:()=>assert.fail('broken home must not write')},
+  addEventListener:()=>{}
+};
+brokenHomeCtx.window=brokenHomeCtx;
+vm.createContext(brokenHomeCtx);
+vm.runInContext(read('site-shell.js'),brokenHomeCtx);
+vm.runInContext(homeScript,brokenHomeCtx);
+assert.equal(homeEls.get('home-entry-warning').hidden,false);
+assert.match(homeEls.get('home-entry-warning').innerHTML,/home-retry-btn/);
+assert.equal(homeEls.get('count').textContent,'— / 109');
+
+const u2Save=JSON.stringify({schema:2,current:0,unlocked:1,completed:{0:'solved'},mistakes:{}});
+const initialReviewSave=JSON.stringify({schema:2,cards:{
+  'u1:m0':{id:'u1:m0',wordKey:'creative',initialOutcome:'solved',
+    fsrs:{due:'2026-12-20T00:00:00.000Z',stability:3.2,difficulty:5,elapsed_days:1,scheduled_days:3,learning_steps:0,reps:1,lapses:0,state:2},
+    due:'2026-12-20T00:00:00.000Z',firstSeenAt:'2026-12-18T00:00:00.000Z',lastReviewAt:'2026-12-19T00:00:00.000Z',
+    lastRatedLocalDay:'2026-12-19',lastIndependentRecallAt:null,remembered:false,reviewCount:1}
+},session:null,mistakesSession:null,lastObservedAt:'2026-12-19T00:00:00.000Z'});
+const recoveryStore=new Map([
+  ['wordquest_g7u2_semester_v1',u2Save],
+  ['wordquest_review_v1',initialReviewSave]
+]);
+const rwStorage=store=>({
+  getItem:k=>store.has(k)?store.get(k):null,
+  setItem:(k,v)=>store.set(k,String(v))
+});
 const partialCtx={};
 partialCtx.window=partialCtx;
 vm.createContext(partialCtx);
 vm.runInContext(read('site-shell.js'),partialCtx);
 vm.runInContext(read('review-core.js'),partialCtx);
+vm.runInContext(read('vendor/ts-fsrs-5.4.2.umd.js'),partialCtx);
+vm.runInContext(read('review-scheduler.js'),partialCtx);
+vm.runInContext(read('review-memory.js'),partialCtx);
 partialCtx.WORDQUEST_CONTENT={
   meta:C.meta,
   glossaries:C.glossaries,
@@ -174,36 +232,56 @@ partialCtx.WORDQUEST_CONTENT={
 };
 vm.runInContext(read('review-data.js'),partialCtx);
 assert.deepEqual(Array.from(partialCtx.WordQuestReviewData.unavailableUnits()),[1]);
+assert.equal(partialCtx.WordQuestReviewData.contentReady(),false);
 assert.equal(partialCtx.WordQuestReviewData.mission('u1:m0'),null);
-assert.equal(partialCtx.WordQuestReviewData.mission('u2:m0').word,C.missions[2][0].word);
-const partialCands=partialCtx.WordQuestReviewData.candidates(mockStorage(legacyStore));
-assert.equal(JSON.stringify(Array.from(partialCands,c=>c.id)),JSON.stringify(['u2:m0','u6:m0']));
+assert.equal(partialCtx.WordQuestReviewData.mission('u2:m0'),null);
+assert.equal(partialCtx.WordQuestReviewData.candidates(rwStorage(recoveryStore)).length,0);
 assert.equal(partialCtx.WordQuestShell.navigation().kind,'choose');
 
-// review-app.js must warn about unavailable units and not falsely report "Nothing due today"
+// review-app.js must block empty Today session creation when content is incomplete and preserve all saves
 const revNode={innerHTML:'',addEventListener:()=>{}};
 partialCtx.document={getElementById:id=>id==='review-root'?revNode:null,title:''};
 partialCtx.navigator={};
 partialCtx.scrollTo=()=>{};
-partialCtx.localStorage=mockStorage(legacyStore);
-partialCtx.WordQuestReviewMemory={
-  read:()=>({ok:true,state:{schema:2,cards:{},session:null,mistakesSession:null}}),
-  startToday:()=>({ok:true}),
-  startMistakes:()=>({ok:true}),
-  turnKey:s=>s.kind+':'+s.cursor
-};
+partialCtx.localStorage=rwStorage(recoveryStore);
 partialCtx.URLSearchParams=URLSearchParams;
 partialCtx.location={search:''};
 vm.runInContext(read('review-app.js'),partialCtx);
 assert.match(revNode.innerHTML,/Content for Unit 1 could not be loaded/);
-partialCtx.WordQuestReviewMemory.read=()=>({ok:true,state:{schema:2,cards:{},session:{kind:'today',day:'2026-12-29',ids:[],cursor:0,results:[]},mistakesSession:null}});
+assert.match(revNode.innerHTML,/data-action="reload"/);
 partialCtx.location={search:'?mode=today&auto=1'};
 vm.runInContext(read('review-app.js'),partialCtx);
 assert.match(revNode.innerHTML,/Unit content unavailable/);
 assert.doesNotMatch(revNode.innerHTML,/Nothing due today/);
+assert.equal(recoveryStore.get('wordquest_g7u2_semester_v1'),u2Save,'U2 save untouched during failed load');
+assert.equal(recoveryStore.get('wordquest_review_v1'),initialReviewSave,'FSRS & review save untouched during failed load');
 
-// Omit content.js completely in quest.js: renders controlled alert without throwing or mutating saves.
-const brokenUnitNode={innerHTML:'',addEventListener:()=>{}};
+// Same-day recovery: once content.js is restored on the same day, Today builds the real queue and keeps FSRS intact
+const recoveredCtx={};
+recoveredCtx.window=recoveredCtx;
+vm.createContext(recoveredCtx);
+vm.runInContext(read('site-shell.js'),recoveredCtx);
+vm.runInContext(read('content.js'),recoveredCtx);
+vm.runInContext(read('review-core.js'),recoveredCtx);
+vm.runInContext(read('vendor/ts-fsrs-5.4.2.umd.js'),recoveredCtx);
+vm.runInContext(read('review-scheduler.js'),recoveredCtx);
+vm.runInContext(read('review-memory.js'),recoveredCtx);
+vm.runInContext(read('review-data.js'),recoveredCtx);
+const recNode={innerHTML:'',addEventListener:()=>{}};
+recoveredCtx.document={getElementById:id=>id==='review-root'?recNode:null,title:''};
+recoveredCtx.navigator={};
+recoveredCtx.scrollTo=()=>{};
+recoveredCtx.localStorage=rwStorage(recoveryStore);
+recoveredCtx.URLSearchParams=URLSearchParams;
+recoveredCtx.location={search:'?mode=today&auto=1'};
+vm.runInContext(read('review-app.js'),recoveredCtx);
+const afterRecovery=JSON.parse(recoveryStore.get('wordquest_review_v1'));
+assert.deepEqual(afterRecovery.session.ids,['u2:m0']);
+assert.equal(afterRecovery.cards['u1:m0'].due,'2026-12-20T00:00:00.000Z','Existing FSRS card preserved on recovery');
+assert.equal(recoveryStore.get('wordquest_g7u2_semester_v1'),u2Save);
+
+// Omit content.js completely in quest.js: renders controlled alert with retry without throwing or mutating saves.
+const brokenUnitNode={innerHTML:'',addEventListener:()=>{},querySelector:()=>({addEventListener:()=>{}})};
 const brokenCtx={
   document:{body:{dataset:{unit:'1'}},title:'',getElementById:id=>id==='root'?brokenUnitNode:null},
   localStorage:{getItem:()=>null,setItem:()=>assert.fail('missing content must not write')}
@@ -213,4 +291,5 @@ vm.createContext(brokenCtx);
 vm.runInContext(read('site-shell.js'),brokenCtx);
 vm.runInContext(read('quest.js'),brokenCtx);
 assert.match(brokenUnitNode.innerHTML,/Unit content unavailable/);
-console.log('Unified content & registry tests passed (109 missions, 265 glossary entries, legacy/schema-2, missing content).');
+assert.match(brokenUnitNode.innerHTML,/unit-retry-btn/);
+console.log('Unified content & registry tests passed (109 missions, 265 glossary entries, legacy/schema-2, missing content & same-day recovery).');

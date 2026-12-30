@@ -3,18 +3,36 @@
 document.getElementById('wq-home-header').innerHTML=window.WordQuestShell.header({home:true});
 document.getElementById('wq-home-footer').innerHTML=window.WordQuestShell.footer();
 const d=window.WORDQUEST_CONTENT,shell=window.WordQuestShell,root=document.getElementById('cards');
-const cards=[root.querySelector('a')];
-for(let i=2;i<=6;i++){
- const u=d.meta[i],card=document.createElement('a');
- card.className='unitcard';
- card.href='unit'+i+'.html';
- card.innerHTML='<div class="pic">'+u.emoji+'</div><div class="eyebrow">UNIT '+i+'</div><h2>'+u.title+'</h2><div class="mini">'+u.tagline+'</div><p>'+u.focus+'</p>'+
-  '<div class="footerline">'+d.missions[i].length+' missions · '+d.glossaries[i].length+' textbook entries · <span class="done" data-u="'+i+'"></span> →</div>';
- root.appendChild(card);cards.push(card);
-}
 const byId=id=>document.getElementById(id);
+const status=shell.contentStatus?shell.contentStatus(d):{ok:Boolean(d&&d.meta&&d.missions&&d.glossaries),missing:[]};
+const cards=[root.querySelector('a')];
+if(status.ok){
+ for(let i=2;i<=6;i++){
+  const u=d.meta[i],card=document.createElement('a');
+  card.className='unitcard';
+  card.href='unit'+i+'.html';
+  card.innerHTML='<div class="pic">'+u.emoji+'</div><div class="eyebrow">UNIT '+i+'</div><h2>'+u.title+'</h2><div class="mini">'+u.tagline+'</div><p>'+u.focus+'</p>'+
+   '<div class="footerline">'+d.missions[i].length+' missions · '+d.glossaries[i].length+' textbook entries · <span class="done" data-u="'+i+'"></span> →</div>';
+  root.appendChild(card);cards.push(card);
+ }
+}
 function renderEntry(){
- const plan=shell.navigation(),cta=byId('home-entry-link');
+ const plan=shell.navigation(),cta=byId('home-entry-link'),warn=byId('home-entry-warning');
+ if(!status.ok){
+  cta.href='#cards';
+  byId('home-entry-en').textContent='Retry loading';
+  byId('home-entry-zh').textContent='重新加载';
+  cta.onclick=e=>{e.preventDefault();window.location.reload();};
+  byId('home-entry-target').textContent='Content unavailable';
+  warn.hidden=false;
+  warn.innerHTML='Textbook content could not be loaded (Units '+status.missing.join(', ')+'). Saved progress is safe. <span lang="zh-CN">教材内容未能加载，现有存档安全。</span> <button type="button" class="btn ghost small" id="home-retry-btn">Retry · 重试</button>';
+  byId('home-retry-btn')?.addEventListener('click',()=>window.location.reload());
+  byId('count').textContent='— / 109';
+  byId('home-progress').removeAttribute('aria-valuenow');
+  byId('home-progress-fill').style.width='0%';
+  byId('home-progress-count').textContent='— / 109';
+  return;
+ }
  const next=plan.next,title=plan.kind==='mission'
   ?(plan.continuing?['Continue','继续闯关']:['Start Adventure','开始冒险'])
   :plan.kind==='review'?['Review overview','复习总览']:['Choose a unit','选择单元'];
@@ -22,10 +40,11 @@ function renderEntry(){
  byId('home-entry-en').textContent=title[0];
  byId('home-entry-zh').textContent=title[1];
  byId('home-entry-target').textContent=next?'Unit '+next.unit+' · Mission '+(next.index+1):'';
- byId('home-entry-warning').hidden=plan.kind!=='choose';
+ warn.hidden=plan.kind!=='choose';
  let total=0;
  for(const [index,u] of plan.units.entries()){
   const card=cards[index];
+  if(!card)continue;
   card.href=shell.entryHref(u);
   card.querySelector('.done').textContent=(u.done??'—')+' / '+u.count;
   total+=u.done??0;

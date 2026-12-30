@@ -170,7 +170,8 @@
         lastObservedAt:now.toISOString()}};
     });
   }
-  function startToday(storage, candidates, when) {
+  function startToday(storage, candidates, when, options) {
+    if (options && options.contentReady === false) return {ok:false,saved:false,reason:'content-unavailable'};
     const now = date(when);
     if (!now) throw new TypeError('Invalid session date');
     if (!Array.isArray(candidates)) throw new TypeError('Candidates must be an array');
@@ -187,7 +188,8 @@
 
   // A separate queue means "Review mistakes" never discards an unfinished Today
   // session or resets the five-per-local-day cap.
-  function startMistakes(storage, candidates, when) {
+  function startMistakes(storage, candidates, when, options) {
+    if (options && options.contentReady === false) return {ok:false,saved:false,reason:'content-unavailable'};
     const now=date(when);
     if(!now || !Array.isArray(candidates)) return {ok:false,reason:'invalid-mistakes-session'};
     return transact(storage,raw=>{

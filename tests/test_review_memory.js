@@ -176,6 +176,22 @@ test('corrupt or future-version storage is not silently overwritten',()=>{
   assert.equal(newer.writes,0);
 });
 
+test('incomplete textbook content does not freeze or write an empty Today or Mistakes session',()=>{
+  const st=memory();
+  M.seedFirstCompletion(st,{...word,...good,outcome:'solved'},now);
+  const writesBefore=st.writes;
+  const beforeRaw=st.getItem(C.REVIEW_KEY);
+  const blockedToday=M.startToday(st,[],delayed,{contentReady:false});
+  const blockedMistakes=M.startMistakes(st,[],delayed,{contentReady:false});
+  assert.equal(blockedToday.ok,false);
+  assert.equal(blockedToday.saved,false);
+  assert.equal(blockedToday.reason,'content-unavailable');
+  assert.equal(blockedMistakes.ok,false);
+  assert.equal(blockedMistakes.saved,false);
+  assert.equal(st.writes,writesBefore);
+  assert.equal(st.getItem(C.REVIEW_KEY),beforeRaw);
+});
+
 test('write failure must not pretend it saved',()=>{
   const st=memory();
   st.setItem=()=>{throw Error('storage quota');};
