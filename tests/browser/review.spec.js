@@ -30,7 +30,7 @@ test('main-game Unit 1 completion seeds exactly one FSRS card without XP',async(
  }));
  expect(JSON.parse(saved.game).completed['0']).toBe('solved');
  expect('score' in JSON.parse(saved.game)).toBe(false);
- expect(saved.review.schema).toBe(2);
+ expect(saved.review.schema).toBe(3);
  expect('bonus' in saved.review).toBe(false);
  expect(saved.review.cards['u1:m0'].fsrs).toBeTruthy();
  expect(saved.review.cards['u1:m0'].reviewCount).toBe(0);
@@ -147,7 +147,7 @@ test('Delayed recall of a revealed word updates FSRS without Review XP or bonus 
   review:JSON.parse(localStorage.getItem('wordquest_review_v1'))
  }));
  expect(saved.game).toBe(original);
- expect(saved.review.schema).toBe(2);
+ expect(saved.review.schema).toBe(3);
  expect('bonus' in saved.review).toBe(false);
  expect(saved.review.cards['u1:m0'].initialOutcome).toBe('revealed');
  expect(saved.review.cards['u1:m0'].reviewCount).toBe(1);

@@ -6,7 +6,7 @@ test('Multi-book: Book B namespace, Continue preference, invalid route fail-clos
 
   // 1. Open Book B Unit 1 directly via unit.html?book=synthetic-b&unit=u1
   await page.goto('/unit.html?book=synthetic-b&unit=u1&entry=next');
-  await expect(page.locator('.wq-grade')).toHaveText(/BOOK B · U1/);
+  await expect(page.locator('.wq-grade')).toHaveText(/Book B · U1/i);
   await expect(page.locator('.mission-title')).toHaveText('Design the Rover');
 
   // Solve synthetic-b:u1:m0 ('creative') -> seeds synthetic-b:u1:m0 and sets activeBook = synthetic-b

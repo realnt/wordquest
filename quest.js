@@ -505,13 +505,12 @@ $.addEventListener('click',ev=>{
      saveAction(button,()=>handleClick(button),expected);
  }else if(saves)saveAction(button,()=>handleClick(button));
  else handleClick(button);
- if(state.tab==='play'&&['choose','check','reveal','hint','jump','replay','next','view'].includes(action)){
-  shell.setActiveBook?.(bookId,{includeSynthetic:bookId==='synthetic-b'});
+ if(state.tab==='play'&&['choose','check','reveal','hint','jump','replay','next'].includes(action)){
+  if(bookId!=='g7a'||(shell.catalog?.().length||1)>1){
+   shell.setActiveBook?.(bookId,{includeSynthetic:bookId==='synthetic-b'});
+  }
  }
 });
-if(!entryUnavailable&&state.tab==='play'){
- shell.setActiveBook?.(bookId,{includeSynthetic:bookId==='synthetic-b'});
-}
 draw();
 if(hasEntry){
  const heading=$.querySelector(entryUnavailable?'#entry-unavailable':state.tab==='play'?'.mission-title':'.main-grid h2');

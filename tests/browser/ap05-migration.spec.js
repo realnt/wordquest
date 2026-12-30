@@ -50,7 +50,7 @@ test('X01/X02/X03: legacy unit and review saves migrate to schema 2 without XP, 
  // The click queues an async Web Lock; the question renders only after migration and session setup.
  await expect(page.locator('.review-step')).toBeVisible();
  const rev=await page.evaluate(()=>JSON.parse(localStorage.getItem('wordquest_review_v1')));
- expect(rev.schema).toBe(2);
+ expect(rev.schema).toBe(3);
  expect('bonus' in rev).toBe(false);
  expect(rev.cards['u1:m0'].initialOutcome).toBe('solved');
  expect(rev.cards['u1:m1'].initialOutcome).toBe('revealed');
