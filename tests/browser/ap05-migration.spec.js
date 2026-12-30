@@ -146,6 +146,7 @@ test('In-progress wrong attempt and hint persist across refresh in mission and r
   rev.cards['u2:m0'].firstSeenAt=now.toISOString();
   rev.cards['u2:m0'].lastReviewAt=now.toISOString();
   rev.cards['u2:m0'].lastRatedLocalDay='2026-12-19';
+  if(rev.wordDays)Object.keys(rev.wordDays).forEach(k=>{rev.wordDays[k]='2026-12-19';});
   localStorage.setItem('wordquest_review_v1',JSON.stringify(rev));
  });
  await page.goto('/review.html?mode=today&auto=1');
