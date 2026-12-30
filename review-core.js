@@ -157,7 +157,7 @@
       typeof previous.day === 'string' && Array.isArray(previous.ids) &&
       Array.isArray(previous.results) && Number.isInteger(previous.cursor) &&
       previous.cursor >= 0 && previous.cursor <= previous.ids.length;
-    if (validPrevious && previous.day === day && previous.ids.length > 0) {
+    if (validPrevious && previous.day === day) {
       // Re-entering Today must not create a second batch on this day.
       return { ...previous, ids: [...previous.ids], results: [...previous.results] };
     }
