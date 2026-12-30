@@ -110,20 +110,44 @@
     }catch(_){/* Unreadable or inconsistent records are never rewritten here. */}
     return unavailable;
   }
+  function validUnitContent(unit,content){
+    if(!record(content))return false;
+    const meta=content.meta?.[unit];
+    if(!record(meta)||typeof meta.title!=='string'||!meta.title.trim()||
+       typeof meta.tagline!=='string'||typeof meta.focus!=='string')return false;
+    const missions=content.missions?.[unit];
+    if(!Array.isArray(missions)||!missions.length)return false;
+    for(const m of missions){
+      if(!record(m)||typeof m.word!=='string'||!m.word.trim()||
+         typeof m.title!=='string'||!m.title.trim()||
+         (m.mode!=='choice'&&m.mode!=='build'))return false;
+    }
+    const glossary=content.glossaries?.[String(unit)];
+    if(!Array.isArray(glossary)||!glossary.length)return false;
+    return true;
+  }
+  function contentStatus(content=root?.WORDQUEST_CONTENT){
+    const missing=UNIT_IDS.filter(u=>!validUnitContent(u,content));
+    return {ok:missing.length===0,missing};
+  }
   function navigation(){
+    const status=contentStatus();
     const units=UNIT_IDS.map(unit=>{
       const count=unitCount(unit);
       let raw;
       try{raw=root.localStorage.getItem(unitKey(unit))}catch(_){}
       return unitNavigation(raw,unit,count);
     });
-    if(units.some(u=>u.kind==='unavailable'))return {kind:'choose',units};
+    if(!status.ok||units.some(u=>u.kind==='unavailable'))
+      return {kind:'choose',units,contentOk:status.ok,missing:status.missing};
     const next=units.find(u=>u.kind==='mission'&&u.started)||units.find(u=>u.kind==='mission');
-    return next?{kind:'mission',next,continuing:units.some(u=>u.started),units}:{kind:'review',units};
+    return next
+      ?{kind:'mission',next,continuing:units.some(u=>u.started),units,contentOk:true,missing:[]}
+      :{kind:'review',units,contentOk:true,missing:[]};
   }
   const entryHref=target=>'unit'+target.unit+'.html?entry='+(target.kind==='complete'?'map':'next');
   return Object.freeze({
     UNIT_IDS,header,footer,unitKey,unitMeta,unitMission,unitMissions,unitGlossary,
-    unitNavigation,navigation,entryHref
+    contentStatus,unitNavigation,navigation,entryHref
   });
 });

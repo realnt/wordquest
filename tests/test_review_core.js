@@ -152,6 +152,9 @@ test('new day works after a completed queue and a large device-clock correction'
   const completed={...started,cursor:started.ids.length};
   const nextDay=at('2026-10-30T05:00:00Z');
   assert.deepEqual(R.makeDailySession({candidates:[],now:today,previous:completed}),completed);
+  const emptyEarlier={kind:'today',day:'2026-10-29',ids:[],cursor:0,results:[]};
+  assert.deepEqual(R.makeDailySession({candidates:[{id:'u2:m0',wordKey:'brave',misses:0}],now:today,previous:emptyEarlier}).ids,['u2:m0'],
+    'an empty earlier session on the same day must not block newly available candidates');
   assert.equal(R.makeDailySession({candidates,now:nextDay,previous:completed}).day,'2026-10-30');
   const future={...started,day:'2027-06-01',cursor:1};
   const corrected=R.makeDailySession({candidates,now:nextDay,previous:future});

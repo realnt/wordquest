@@ -13,7 +13,10 @@
    return shell.unitMissions(unit,{content});
  }
  function unavailableUnits(){
-   return units.filter(u=>!puzzles(u).length);
+   return shell.contentStatus(content).missing;
+ }
+ function contentReady(){
+   return shell.contentStatus(content).ok;
  }
  function key(unit){
    return shell.unitKey(unit);
@@ -24,6 +27,7 @@
    try{return storage.getItem(k);}catch(_){return null;}
  }
  function candidates(storage){
+   if(!contentReady())return [];
    const all=[];
    for(const unit of units){
      all.push(...core.missionCandidates(unit,raw(storage,unit),puzzles(unit)));
@@ -31,6 +35,7 @@
    return all;
  }
  function mission(id){
+   if(!contentReady())return null;
    const match=/^u([1-6]):m(0|[1-9]\d*)$/.exec(String(id));
    if(!match)return null;
    const unit=Number(match[1]),index=Number(match[2]);
@@ -53,5 +58,5 @@
  function missed(candidatesList){
    return candidatesList.filter(c=>c.misses>0).sort((a,b)=>b.misses-a.misses||a.id.localeCompare(b.id));
  }
- return Object.freeze({key,candidates,mission,missed,unavailableUnits});
+ return Object.freeze({key,candidates,mission,missed,unavailableUnits,contentReady});
 });

@@ -3,18 +3,21 @@ const DATA=window.WORDQUEST_CONTENT;
 const shell=window.WordQuestShell;
 const unit=Number(document.body.dataset.unit);
 const first=unit===1;
+const contentCheck=shell.contentStatus(DATA);
 const info=shell.unitMeta(unit,DATA);
 const puzzles=shell.unitMissions(unit,{content:DATA});
 const glossary=shell.unitGlossary(unit,{content:DATA});
 const KEY=shell.unitKey(unit);
-if(!info||!puzzles.length||!KEY){
+if(!contentCheck.ok||!info||!puzzles.length||!glossary.length||!KEY){
  const root=document.getElementById('root');
  if(root){
   root.innerHTML='<main class="container wq-page">'+shell.header({home:true,unit:Number.isInteger(unit)&&unit>0?unit:0})+
    '<section class="panel pad" role="alert"><h2>Unit content unavailable · 无法加载单元内容</h2>'+
    '<p>This unit could not be loaded. Your saved progress was not changed. <span lang="zh-CN">本单元内容未能加载，存档未被改动。</span></p>'+
-   '<a class="btn" href="index.html">Return to units <span lang="zh-CN">返回首页</span></a></section>'+
+   '<div class="actions"><button type="button" class="btn" id="unit-retry-btn">Retry · 重新加载</button>'+
+   '<a class="btn ghost" href="index.html">Return to units <span lang="zh-CN">返回首页</span></a></div></section>'+
    shell.footer()+'</main>';
+  root.querySelector('#unit-retry-btn')?.addEventListener('click',()=>window.location.reload());
  }
  return;
 }
