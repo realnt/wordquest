@@ -57,7 +57,7 @@ assert.match(engine,/window\.WordQuestShell\.footer\(\)/);
 const shellSource=read('site-shell.js');
 assert.match(shellSource,/wordquest_g7u1_v1/,'Preserve Unit 1 progress key');
 assert.match(shellSource,/wordquest_g7u.*semester_v1/,'Preserve others');
-assert.match(engine,/shell\.unitKey\(/,'Engine uses shared unitKey');
+assert.match(engine,/shell\.bookUnitKey\(/,'Engine uses shared bookUnitKey');
 assert.match(read('site-version.js'),/const VERSION='1\.6\.0'/);
 console.log('Shared layout tests passed (home + 6 units + actions + styles + progress keys).');
 const reads=new Map();

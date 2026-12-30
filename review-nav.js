@@ -6,15 +6,16 @@
  function count(){
    const candidates=data.candidates(localStorage);
    const present=new Set(candidates.map(c=>c.id));
-   let cards={},previous=null;
+   let cards={},wordDays={},previous=null;
    try{
      const raw=JSON.parse(localStorage.getItem(core.REVIEW_KEY)||'null');
-     if(raw&&(raw.schema===core.SCHEMA||raw.schema===core.LEGACY_SCHEMA)&&raw.cards&&
-        typeof raw.cards==='object'&&!Array.isArray(raw.cards)){
+     if(raw&&(raw.schema===core.SCHEMA||raw.schema===core.V2_SCHEMA||raw.schema===core.LEGACY_SCHEMA)&&
+        raw.cards&&typeof raw.cards==='object'&&!Array.isArray(raw.cards)){
        cards=raw.cards;previous=raw.session;
+       if(raw.wordDays&&typeof raw.wordDays==='object'&&!Array.isArray(raw.wordDays))wordDays=raw.wordDays;
      }
    }catch(_){}
-   const s=core.makeDailySession({candidates,cards,now:new Date(),previous});
+   const s=core.makeDailySession({candidates,cards,wordDays,now:new Date(),previous});
    return s.ids.slice(s.cursor).filter(id=>present.has(id)).length;
  }
  function render(){
