@@ -26,7 +26,7 @@
      Number.isInteger(s.cursor) && s.cursor>=0 && s.cursor<=s.ids.length;
  }
  function todaySession(s){
-   return core.makeDailySession({candidates:all,cards:s.cards,now:new Date(),
+   return core.makeDailySession({candidates:all,cards:s.cards,wordDays:s.wordDays,now:new Date(),
      previous:s.session});
  }
  function summaryStats(s){
@@ -52,7 +52,8 @@
  }
  function order(p){
    const list=p.options.map((_,i)=>i);
-   let seed=(((p.unit*73856093)^((p.index+1)*19349663))>>>0)||1;
+   const uNum=typeof p.unit==='number'?p.unit:Array.from(String(p.unit)).reduce((a,c)=>a*31+c.charCodeAt(0),7);
+   let seed=(((uNum*73856093)^((p.index+1)*19349663))>>>0)||1;
    for(let i=list.length-1;i>0;i--){
      seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
      const j=(seed>>>0)%(i+1);
@@ -111,7 +112,9 @@
    }
    if(!onlyReplay&&plan?.kind==='mission'){
      const target=plan.next;
-     return '<a class="btn ghost" href="'+shell.entryHref(target)+'">Continue · Unit '+target.unit+
+     const bookPrefix=target.bookId&&target.bookId!=='g7a'?(esc(target.bookId)+' · '):'';
+     const unitText=typeof target.unit==='number'?('Unit '+target.unit):esc(String(target.unitId||target.unit).toUpperCase());
+     return '<a class="btn ghost" href="'+shell.entryHref(target)+'">Continue · '+bookPrefix+unitText+
        ' · Mission '+(target.index+1)+' <span lang="zh-CN">继续闯关</span></a>';
    }
    return '';
@@ -228,8 +231,11 @@
    const warning=rt.feedback==='wrong'?`<div class="warn attempt-warning" role="status">`+
      (rt.tries>=3?'Three tries used. Reveal the answer to continue.':'Not quite. Try again or use a clue.')+
      `</div>`:'';
+   const eyebrowPrefix=p.bookId&&p.bookId!=='g7a'
+     ?(esc(String(p.bookTitle||p.bookId).toUpperCase())+' · '+esc(String(p.unit).toUpperCase()))
+     :('UNIT '+p.unit);
    return `<section class="panel pad">`+info+
-     `<div class="stage-title"><div class="eyebrow">UNIT `+p.unit+` · MISSION `+
+     `<div class="stage-title"><div class="eyebrow">`+eyebrowPrefix+` · MISSION `+
      (p.index+1)+`</div><span class="pill">Review · 复习</span></div>`+
      `<h2 class="mission-title">`+esc(p.title)+`</h2>`+
      (zh&&p.titleZh?`<div class="cn-title" lang="zh-CN">`+esc(p.titleZh)+`</div>`:'')+
@@ -257,6 +263,12 @@
      `<p class="review-note">Same-day retry: practice completed, without an additional FSRS rating.</p>`:
      `<p class="review-note">FSRS result: `+esc(r.rating)+
        `. Next review is scheduled automatically.</p>`;
+   const unitHref=!p.bookId||p.bookId==='g7a'
+     ?('unit'+p.unit+'.html')
+     :('unit.html?book='+encodeURIComponent(p.bookId)+'&unit='+encodeURIComponent(p.unit));
+   const unitLabel=!p.bookId||p.bookId==='g7a'
+     ?('Unit '+p.unit)
+     :(esc(p.bookTitle||p.bookId)+' · '+esc(String(p.unit).toUpperCase()));
    return `<section class="panel pad"><h2>✓ Discovery reviewed</h2>`+
      notice+
      `<h3 class="mission-title">`+esc(p.word)+`</h3>`+
@@ -271,7 +283,7 @@
      (p.history?`<div class="storynote"><div class="note-title">Word discovery</div>`+
        wordText(p.history,p.historyZh,'history')+`</div>`:'')+
      `<div class="actions"><button class="btn" data-action="next">Next review →</button>`+
-     `<a class="btn ghost" href="unit`+p.unit+`.html">Unit `+p.unit+`</a></div>`+
+     `<a class="btn ghost" href="`+unitHref+`">`+unitLabel+`</a></div>`+
      `</section>`;
  }
  function draw(){

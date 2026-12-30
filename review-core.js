@@ -11,7 +11,8 @@
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const SCHEMA = 2;
+  const SCHEMA = 3;
+  const V2_SCHEMA = 2;
   const LEGACY_SCHEMA = 1;
   const REVIEW_KEY = 'wordquest_review_v1';
   const MAX_DAILY = 5;
@@ -40,10 +41,19 @@
     const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
     return rollbackMs > 0 && rollbackMs <= TWELVE_HOURS_MS ? previous : current;
   }
-  function missionId(unit, index) {
-    if (!Number.isInteger(unit) || unit < 1 || unit > 6 ||
-        !Number.isInteger(index) || index < 0) throw new RangeError('Invalid unit or mission');
-    return 'u' + unit + ':m' + index;
+  function missionId(unit, index, bookId = 'g7a', missionObj = null) {
+    if (!bookId || bookId === 'g7a') {
+      if (!Number.isInteger(unit) || unit < 1 || unit > 6 ||
+          !Number.isInteger(index) || index < 0) throw new RangeError('Invalid unit or mission');
+      return 'u' + unit + ':m' + index;
+    }
+    if (!Number.isInteger(index) || index < 0 || !String(unit).trim()) {
+      throw new RangeError('Invalid unit or mission');
+    }
+    if (missionObj && typeof missionObj.missionId === 'string' && missionObj.missionId.trim()) {
+      return missionObj.missionId;
+    }
+    return String(bookId) + ':' + String(unit) + ':m' + index;
   }
   function wordKey(word) {
     return typeof word === 'string'
@@ -55,15 +65,16 @@
     const n = Number(key);
     return Number.isSafeInteger(n) && n >= 0 && n < length ? n : null;
   }
-  function parseProgress(raw, unit, length) {
-    if (!Number.isInteger(unit) || unit < 1 || unit > 6) throw new RangeError('Invalid unit');
+  function parseProgress(raw, unit, length, bookId = 'g7a') {
+    const isG7A = !bookId || bookId === 'g7a';
+    if (isG7A && (!Number.isInteger(unit) || unit < 1 || unit > 6)) throw new RangeError('Invalid unit');
     if (!Number.isInteger(length) || length < 0) throw new RangeError('Invalid mission count');
     let value;
     try { value = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { value = null; }
     const data = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-    if (data.schema !== undefined && data.schema !== SCHEMA) return [];
+    if (data.schema !== undefined && data.schema !== V2_SCHEMA) return [];
     let doneSource;
-    if (unit === 1) {
+    if (isG7A && unit === 1) {
       const hasCompleted = data.completed && typeof data.completed === 'object' && !Array.isArray(data.completed);
       const hasEarned = data.earned && typeof data.earned === 'object' && !Array.isArray(data.earned);
       doneSource = hasCompleted && hasEarned
@@ -72,7 +83,7 @@
     } else {
       doneSource = data.completed;
     }
-    const misses = unit === 1 ? data.misses : data.mistakes;
+    const misses = isG7A && unit === 1 ? data.misses : data.mistakes;
     const completed = doneSource && typeof doneSource === 'object' && !Array.isArray(doneSource) ? doneSource : {};
     const mistakes = misses && typeof misses === 'object' && !Array.isArray(misses) ? misses : {};
     return Object.keys(completed).reduce((out, key) => {
@@ -88,19 +99,20 @@
       }
       const missCount = Number(mistakes[key]);
       out.push({
-        id: missionId(unit, i), unit, index: i, outcome,
+        id: missionId(unit, i, bookId), bookId: bookId || 'g7a', unit, index: i, outcome,
         misses: Number.isSafeInteger(missCount) && missCount > 0 ? missCount : 0
       });
       return out;
     }, []).sort((a, b) => a.index - b.index);
   }
-  function missionCandidates(unit, raw, words) {
+  function missionCandidates(unit, raw, words, bookId = 'g7a') {
     if (!Array.isArray(words)) throw new TypeError('words must be a mission array');
-    return parseProgress(raw, unit, words.length).flatMap(item => {
-      const word = typeof words[item.index] === 'string'
-        ? words[item.index] : words[item.index] && words[item.index].word;
+    return parseProgress(raw, unit, words.length, bookId).flatMap(item => {
+      const m = words[item.index];
+      const word = typeof m === 'string' ? m : m && m.word;
       const key = wordKey(word);
-      return key ? [{ ...item, word, wordKey: key }] : [];
+      const id = typeof m === 'object' && m && m.missionId ? m.missionId : item.id;
+      return key ? [{ ...item, id, word, wordKey: key }] : [];
     });
   }
   function gradeAttempt({ finished, correct, revealed = false, wrongCount = 0,
@@ -119,7 +131,7 @@
   }
   // FSRS is responsible for calculating due; this function ONLY selects already
   // due cards or completed legacy missions with no review card.
-  function selectToday({ candidates = [], cards = {}, now, limit = MAX_DAILY } = {}) {
+  function selectToday({ candidates = [], cards = {}, wordDays = {}, now, limit = MAX_DAILY } = {}) {
     if (!Number.isInteger(limit) || limit < 0 || limit > MAX_DAILY) {
       throw new RangeError('Daily limit must be between 0 and ' + MAX_DAILY);
     }
@@ -133,6 +145,9 @@
       const due = card && typeof card === 'object' ? asDate(card.due) : null;
       if (card && typeof card === 'object' &&
           card.lastRatedLocalDay && card.lastRatedLocalDay >= day) continue;
+      if (wordDays && typeof wordDays === 'object' &&
+          typeof wordDays[candidate.wordKey] === 'string' &&
+          wordDays[candidate.wordKey] >= day) continue;
       if (due && localDay(due) > day) continue;
       clean.push({
         ...candidate,
@@ -151,7 +166,7 @@
     }
     return limit ? selected : [];
   }
-  function makeDailySession({ candidates = [], cards = {}, now, previous = null } = {}) {
+  function makeDailySession({ candidates = [], cards = {}, wordDays = {}, now, previous = null } = {}) {
     const day = localDay(now); // Real device day, not stableTime's short guard.
     const validPrevious = previous && previous.kind === 'today' &&
       typeof previous.day === 'string' && Array.isArray(previous.ids) &&
@@ -166,15 +181,18 @@
       c.wordKey).map(c => [c.id, c]));
     const carried = validPrevious
       ? previous.ids.slice(previous.cursor).filter(id => known.has(id)) : [];
-    const nextDue = selectToday({ candidates, cards, now });
+    const nextDue = selectToday({ candidates, cards, wordDays, now });
     const ids = [], seenWords = new Set();
     for (const id of carried.concat(nextDue)) {
       const word = known.get(id);
       if (!word || seenWords.has(word.wordKey)) continue;
       // On a large clock correction, rebase the session to the real day.
-      // A card already rated on the actual day must not be rated again.
+      // A card or word already rated on the actual day must not be rated again.
       const card = cards && cards[id];
       if (card && card.lastRatedLocalDay >= day) continue;
+      if (wordDays && typeof wordDays === 'object' &&
+          typeof wordDays[word.wordKey] === 'string' &&
+          wordDays[word.wordKey] >= day) continue;
       seenWords.add(word.wordKey);
       ids.push(id);
       if (ids.length >= MAX_DAILY) break;
@@ -196,11 +214,11 @@
     };
   }
   function emptyReviewState() {
-    return { schema: SCHEMA, cards: {}, session: null, lastObservedAt: null };
+    return { schema: SCHEMA, cards: {}, wordDays: {}, session: null, lastObservedAt: null };
   }
 
   return Object.freeze({
-    REVIEW_KEY, SCHEMA, LEGACY_SCHEMA, OUTCOMES, MAX_DAILY, RATINGS, localDay,
+    REVIEW_KEY, SCHEMA, V2_SCHEMA, LEGACY_SCHEMA, OUTCOMES, MAX_DAILY, RATINGS, localDay,
     stableTime, missionId, wordKey, parseProgress, missionCandidates,
     gradeAttempt, selectToday, makeDailySession, finishSessionItem,
     emptyReviewState

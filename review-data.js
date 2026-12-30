@@ -13,36 +13,42 @@
    return shell.unitMissions(unit,{content});
  }
  function unavailableUnits(){
-   return shell.contentStatus(content).missing;
+   const st=shell.catalogStatus();
+   return st.missing.length?st.missing:st.errors;
  }
  function contentReady(){
-   return shell.contentStatus(content).ok;
+   return shell.catalogStatus().ok;
  }
- function key(unit){
-   return shell.unitKey(unit);
+ function key(unit,bookId='g7a'){
+   return shell.bookUnitKey(bookId,unit);
  }
- function raw(storage,unit){
-   const k=key(unit);
+ function raw(storage,unit,bookId='g7a'){
+   const k=key(unit,bookId);
    if(!k)return null;
    try{return storage.getItem(k);}catch(_){return null;}
  }
  function candidates(storage){
    if(!contentReady())return [];
    const all=[];
-   for(const unit of units){
-     all.push(...core.missionCandidates(unit,raw(storage,unit),puzzles(unit)));
+   for(const book of shell.catalog()){
+     for(const unit of book.units){
+       const ms=book.missions?.[unit];
+       if(!Array.isArray(ms))continue;
+       all.push(...core.missionCandidates(unit,raw(storage,unit,book.bookId),ms,book.bookId));
+     }
    }
    return all;
  }
  function mission(id){
    if(!contentReady())return null;
-   const match=/^u([1-6]):m(0|[1-9]\d*)$/.exec(String(id));
-   if(!match)return null;
-   const unit=Number(match[1]),index=Number(match[2]);
-   const m=shell.unitMission(unit,index,{content});
+   const ref=shell.parseMissionRef(id);
+   if(!ref)return null;
+   const book=shell.findBook(ref.bookId);
+   const m=book?.missions?.[ref.unitId]?.[ref.index];
    if(!m)return null;
    return {
-     id,unit,index,
+     id,bookId:ref.bookId,bookTitle:book.shortTitle||book.title||ref.bookId,
+     unit:ref.unitId,index:ref.index,
      word:m.word,title:m.title,titleZh:m.titleZh,
      scene:m.scene,sceneZh:m.sceneZh,question:m.question,questionZh:m.questionZh,
      mode:m.mode,options:m.options||[],answer:m.answer??null,

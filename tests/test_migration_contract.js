@@ -106,7 +106,7 @@ test('X03: review-memory migrates schema 1 (with bonus, originalXP, revealedForZ
 
   const migratedRaw = st.getItem(C.REVIEW_KEY);
   const migrated = JSON.parse(migratedRaw);
-  assert.equal(migrated.schema, 2);
+  assert.equal(migrated.schema, 3);
   assert.equal('bonus' in migrated, false, 'bonus ledger must be removed');
   assert.equal(migrated.extraTopLevel, 'keep-top', 'unknown top-level fields preserved');
   assert.deepEqual(migrated.session, legacyReview.session, 'active session preserved');
@@ -243,7 +243,7 @@ test('X05 concurrency: interleaved FSRS card during migrate() is never overwritt
   assert.equal(res.ok, true);
   assert.equal(res.saved, true);
   const final = JSON.parse(stored);
-  assert.equal(final.schema, 2);
+  assert.equal(final.schema, 3);
   assert.deepEqual(Object.keys(final.cards).sort(), ['u1:m0', 'u1:m1'], 'Both FSRS cards must survive interleaved migration');
 });
 

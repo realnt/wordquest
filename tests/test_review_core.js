@@ -175,7 +175,7 @@ test('same attempt cannot advance twice, stale or out-of-order submissions ignor
 test('initial review state is versioned and distinct from original progress',()=>{
   const x=R.emptyReviewState();
   assert.equal(R.REVIEW_KEY,'wordquest_review_v1');
-  assert.equal(x.schema,2);
+  assert.equal(x.schema,3);
   assert.equal('bonus' in x,false);
   assert.deepEqual(x.cards,{});
 });

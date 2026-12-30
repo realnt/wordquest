@@ -1,17 +1,27 @@
 (function(){'use strict';
 const DATA=window.WORDQUEST_CONTENT;
 const shell=window.WordQuestShell;
-const unit=Number(document.body.dataset.unit);
-const first=unit===1;
-const contentCheck=shell.contentStatus(DATA);
-const info=shell.unitMeta(unit,DATA);
-const puzzles=shell.unitMissions(unit,{content:DATA});
-const glossary=shell.unitGlossary(unit,{content:DATA});
-const KEY=shell.unitKey(unit);
-if(!contentCheck.ok||!info||!puzzles.length||!glossary.length||!KEY){
+const params=window.location?.search?new URLSearchParams(window.location.search):null;
+const rawUnitAttr=document.body.dataset.unit;
+const bookId=rawUnitAttr?'g7a':(params?.get('book')||'g7a');
+const book=shell.findBook?shell.findBook(bookId,{includeSynthetic:true}):null;
+const rawUnit=rawUnitAttr||params?.get('unit')||'';
+const unit=bookId==='g7a'?Number(rawUnit):rawUnit;
+const first=bookId==='g7a'&&unit===1;
+const contentCheck=bookId==='g7a'
+ ?shell.contentStatus(DATA)
+ :shell.catalogStatus({includeSynthetic:bookId==='synthetic-b'});
+const validBookUnit=bookId==='g7a'
+ ?contentCheck.ok
+ :Boolean(contentCheck.ok&&book&&Array.isArray(book.units)&&book.units.includes(unit));
+const info=validBookUnit?shell.unitMeta(unit,DATA,bookId):null;
+const puzzles=validBookUnit?shell.unitMissions(unit,{content:DATA,bookId}):[];
+const glossary=validBookUnit?shell.unitGlossary(unit,{content:DATA,bookId}):[];
+const KEY=validBookUnit?shell.bookUnitKey(bookId,unit):'';
+if(!validBookUnit||!info||!puzzles.length||!glossary.length||!KEY){
  const root=document.getElementById('root');
  if(root){
-  root.innerHTML='<main class="container wq-page">'+shell.header({home:true,unit:Number.isInteger(unit)&&unit>0?unit:0})+
+  root.innerHTML='<main class="container wq-page">'+shell.header({home:true,bookId,unit:Number.isInteger(unit)&&unit>0?unit:0})+
    '<section class="panel pad" role="alert"><h2>Unit content unavailable · 无法加载单元内容</h2>'+
    '<p>This unit could not be loaded. Your saved progress was not changed. <span lang="zh-CN">本单元内容未能加载，存档未被改动。</span></p>'+
    '<div class="actions"><button type="button" class="btn" id="unit-retry-btn">Retry · 重新加载</button>'+
@@ -117,11 +127,11 @@ const hasEntry=(requestedEntry==='next'||requestedEntry==='map')&&Boolean(window
 const entryTabs=['play','map','vault','results'];
 let entryUnavailable=false;
 if(hasEntry){
- const target=window.WordQuestShell.unitNavigation(openedSave?.raw,unit,puzzles.length);
+ const target=window.WordQuestShell.bookUnitNavigation(openedSave?.raw,bookId,unit,puzzles.length);
  if(target.kind==='unavailable')entryUnavailable=true;
  else{
    const previous=window.history?.state?.wordQuestEntry;
-   if(previous?.unit===unit&&Number.isInteger(previous.index)&&previous.index>=0&&
+   if(previous?.bookId===bookId&&previous?.unit===unit&&Number.isInteger(previous.index)&&previous.index>=0&&
       previous.index<puzzles.length&&previous.index<=target.unlocked&&entryTabs.includes(previous.tab)){
      // A refresh stays on the opened question or view, even before a save.
      state.current=previous.index;state.tab=previous.tab;
@@ -132,14 +142,15 @@ if(hasEntry){
 function rememberEntryView(){
  if(!hasEntry||entryUnavailable||!window.history?.replaceState)return;
  const prior=window.history.state, saved=prior?.wordQuestEntry;
- if(saved?.unit===unit&&saved.index===state.current&&saved.tab===state.tab)return;
- try{window.history.replaceState({...prior,wordQuestEntry:{unit,index:state.current,tab:state.tab}},'');}
+ if(saved?.bookId===bookId&&saved?.unit===unit&&saved.index===state.current&&saved.tab===state.tab)return;
+ try{window.history.replaceState({...prior,wordQuestEntry:{bookId,unit,index:state.current,tab:state.tab}},'');}
  catch(_){/* No persistent progress write for a navigation hint. */}
 }
 // Stable per-mission shuffle: hints and translation redraws never move options.
 function optionOrder(p,index){
  const indices=p.options.map((_,i)=>i);
- let seed=(((unit*73856093)^((index+1)*19349663))>>>0)||1;
+ const uNum=typeof unit==='number'?unit:Array.from(String(unit)).reduce((a,c)=>a*31+c.charCodeAt(0),7);
+ let seed=(((uNum*73856093)^((index+1)*19349663))>>>0)||1;
  for(let i=indices.length-1;i>0;i--){
   seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
   const j=(seed>>>0)%(i+1);
@@ -269,8 +280,13 @@ function wordText(en,zh,id){
  return english+(zh?(visible?`<div class="cn" lang="zh-CN" data-solution-translation="${esc(id)}">${esc(zh)}</div>`:
    `<button class="tr" data-action="translate" data-id="${esc(id)}">译 · 查看中文</button>`):'');
 }
-function header(){return window.WordQuestShell.header({unit,active:state.tab,chinese:first&&state.zh})}
-function hero(){return `<section class="hero"><div class="mobile-summary"><div class="mobile-summary-head"><div class="mobile-summary-text"><div class="mobile-summary-kicker">GRADE 7 · UNIT ${unit}</div><div class="mobile-summary-title">${esc(info.title)}</div></div><span class="mobile-summary-xp">Unit ${unit}</span></div><div class="mobile-summary-progress"><div class="mobile-summary-track" role="progressbar" aria-label="Completed missions" aria-valuemin="0" aria-valuemax="${puzzles.length}" aria-valuenow="${completeCount()}"><div class="mobile-summary-fill" style="width:${progress()}%"></div></div><span class="mobile-summary-count">${completeCount()} / ${puzzles.length}</span></div></div><div class="kicker">Shanghai Five-Four System · Grade 7 · Unit ${unit}</div><h1>${esc(info.title)}</h1><div class="subtitle">${esc(info.tagline)}</div><p>${esc(info.focus)}</p>${state.zh?`<p style="font-size:12px">${esc(info.focusZh)}</p>`:''}<div class="stats"><div class="stat"><span>Missions</span>${completeCount()} / ${puzzles.length}</div><div class="stat"><span>Progress</span>${progress()}%</div><div class="stat"><span>Word Vault</span>${glossary.length} textbook entries</div></div></section>`}
+function header(){return window.WordQuestShell.header({
+  bookId,bookLabel:book?.shortTitle||'',
+  unit:typeof unit==='number'?unit:0,
+  unitLabel:typeof unit==='number'?('U'+unit):String(unit).toUpperCase(),
+  active:state.tab,chinese:first&&state.zh
+})}
+function hero(){const uTitle=typeof unit==='number'?('UNIT '+unit):String(unit).toUpperCase();const bTitle=bookId==='g7a'?'Shanghai Five-Four System · Grade 7':(book?.title||bookId);return `<section class="hero"><div class="mobile-summary"><div class="mobile-summary-head"><div class="mobile-summary-text"><div class="mobile-summary-kicker">${esc(book?.shortTitle||'GRADE 7')} · ${esc(uTitle)}</div><div class="mobile-summary-title">${esc(info.title)}</div></div><span class="mobile-summary-xp">${esc(typeof unit==='number'?'Unit '+unit:uTitle)}</span></div><div class="mobile-summary-progress"><div class="mobile-summary-track" role="progressbar" aria-label="Completed missions" aria-valuemin="0" aria-valuemax="${puzzles.length}" aria-valuenow="${completeCount()}"><div class="mobile-summary-fill" style="width:${progress()}%"></div></div><span class="mobile-summary-count">${completeCount()} / ${puzzles.length}</span></div></div><div class="kicker">${esc(bTitle)} · ${esc(typeof unit==='number'?'Unit '+unit:uTitle)}</div><h1>${esc(info.title)}</h1><div class="subtitle">${esc(info.tagline)}</div><p>${esc(info.focus)}</p>${state.zh?`<p style="font-size:12px">${esc(info.focusZh)}</p>`:''}<div class="stats"><div class="stat"><span>Missions</span>${completeCount()} / ${puzzles.length}</div><div class="stat"><span>Progress</span>${progress()}%</div><div class="stat"><span>Word Vault</span>${glossary.length} textbook entries</div></div></section>`}
 function side(){let start=Math.max(0,Math.min(puzzles.length-8,state.current-3));const chapters=Array.isArray(info.chapters)?info.chapters:[];return `<aside class="sidebar"><section class="panel sidepad"><h3>Your progress · 学习进度</h3><div class="progressbar"><div style="width:${progress()}%"></div></div><div class="progress-row">${completeCount()} / ${puzzles.length} missions finished · ${progress()}%</div><div class="divider"></div><div class="list">${puzzles.slice(start,start+8).map((p,j)=>{const n=start+j;return `<button class="mission-link ${state.current===n?'current':''}" ${n>state.unlocked?'disabled':''} data-action="jump" data-n="${n}"><span>${state.completed[n]!==undefined?'✓':n>state.unlocked?'🔒':'▶'}</span><strong>${esc(p.title)}</strong><small>${n+1}</small></button>`}).join('')}</div><p class="sidefoot">You can replay any unlocked mission. Each unit saves progress independently in this browser.</p>${chapters.length?`<div class="divider"></div><h3>Inventor's Lab · Chapters</h3><div class="list">${chapters.map(ch=>{
  const indexes=puzzles.map((p,i)=>p.chapter===ch.id?i:-1).filter(i=>i>=0);
  const done=indexes.filter(i=>state.completed[i]!==undefined).length;
@@ -386,7 +402,7 @@ function mark(revealed=false){
    if(saved&&firstCompletion&&window.WordQuestReviewMemory){
      try{
        window.WordQuestReviewMemory.seedFirstCompletion(localStorage,{
-         unit,index:n,word:puzzles[n].word,outcome:state.completed[n],
+         bookId,unit,index:n,id:puzzles[n].missionId,word:puzzles[n].word,outcome:state.completed[n],
          misses:state.mistakes[n]||0,finished:true,correct:!revealed,
          revealed:Boolean(revealed),wrongCount:rt.tries,hintsUsed:rt.hint
        },new Date());
@@ -485,10 +501,15 @@ $.addEventListener('click',ev=>{
      saveWarning='Could not access saved progress. Reload and try again. / 无法读取进度，请刷新重试。';
      draw();return;
    }
-   if(window.confirm('Clear progress for Unit '+unit+'? / 确定重置本单元进度？'))
+   if(window.confirm('Clear progress for '+(bookId==='g7a'?'Unit '+unit:(book?.shortTitle||bookId)+' '+String(unit).toUpperCase())+'? / 确定重置本单元进度？'))
      saveAction(button,()=>handleClick(button),expected);
  }else if(saves)saveAction(button,()=>handleClick(button));
  else handleClick(button);
+ if(state.tab==='play'&&['choose','check','reveal','hint','jump','replay','next'].includes(action)){
+  if(bookId!=='g7a'||(shell.catalog?.().length||1)>1){
+   shell.setActiveBook?.(bookId,{includeSynthetic:bookId==='synthetic-b'});
+  }
+ }
 });
 draw();
 if(hasEntry){

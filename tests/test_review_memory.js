@@ -171,7 +171,7 @@ test('corrupt or future-version storage is not silently overwritten',()=>{
   const st=memory({[C.REVIEW_KEY]:'{invalid'});
   assert.equal(M.seedFirstCompletion(st,{...word,...good},now).ok,false);
   assert.equal(st.writes,0);
-  const newer=memory({[C.REVIEW_KEY]:JSON.stringify({...C.emptyReviewState(),schema:3})});
+  const newer=memory({[C.REVIEW_KEY]:JSON.stringify({...C.emptyReviewState(),schema:4})});
   assert.equal(M.startToday(newer,[candidate],now).ok,false);
   assert.equal(newer.writes,0);
 });

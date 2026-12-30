@@ -1,6 +1,6 @@
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-for p in ["index.html","content.js","quest.js","quest.css","site.css","site-shell.js","site-version.js","speech.js","speech.css"]+[f"unit{i}.html" for i in range(1,7)]:
+for p in ["index.html","unit.html","content.js","synthetic-b.js","quest.js","quest.css","site.css","site-shell.js","site-version.js","speech.js","speech.css"]+[f"unit{i}.html" for i in range(1,7)]:
  assert (root/p).is_file(),f"Missing: {p}"
 assert not (root/"unit1-data.js").exists(),"unit1-data.js must be removed after content unification"
 for i in range(1,7):
@@ -19,7 +19,7 @@ assert "wordquest_speech_voice_v1" in (root/"speech.js").read_text(encoding="utf
 assert "speech-voice-select" in (root/"speech.js").read_text(encoding="utf8")
 assert "Automatic</option>" not in (root/"speech.js").read_text(encoding="utf8")
 assert "background-image:linear-gradient" in (root/"speech.css").read_text(encoding="utf8")
-for page in ["index.html"]+[f"unit{i}.html" for i in range(1,7)]:
+for page in ["index.html","unit.html"]+[f"unit{i}.html" for i in range(1,7)]:
  assert 'site-version.js' in (root/page).read_text(encoding="utf8"),f"No version script on {page}"
 assert "const VERSION='1.6.0'" in (root/"site-version.js").read_text(encoding="utf8")
 speech=(root/"speech.js").read_text(encoding="utf8")
@@ -35,7 +35,7 @@ assert 'site-shell.js' in (root/"index.html").read_text(encoding="utf8")
 assert 'unit1-data.js' not in (root/"index.html").read_text(encoding="utf8")
 assert 'wordquest_g7u1_v1' in (root/"site-shell.js").read_text(encoding="utf8")
 assert 'wordquest_g7u' in (root/"site-shell.js").read_text(encoding="utf8")
-assert 'shell.unitKey(' in (root/"quest.js").read_text(encoding="utf8")
+assert 'shell.bookUnitKey(' in (root/"quest.js").read_text(encoding="utf8")
 assert 'WordQuestUnit1' not in (root/"quest.js").read_text(encoding="utf8")
 for name in ["playwright.config.js", "tests/browser/wordquest.spec.js", "tests/check_content.js"]:
  assert (root/name).is_file(),f"Missing regression test: {name}"
